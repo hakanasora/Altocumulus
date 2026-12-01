@@ -37,13 +37,13 @@ enum class HistoryFilterTier(val storageValue: String, val label: String) {
 
 data class HistoryFilterSpec(
     val tier: HistoryFilterTier = HistoryFilterTier.STANDARD,
-    val showWirelessCharging: Boolean = true
+    val hideWirelessCharging: Boolean = false
 ) {
     val isFilteringActive: Boolean
-        get() = tier != HistoryFilterTier.OFF || !showWirelessCharging
+        get() = tier != HistoryFilterTier.OFF || hideWirelessCharging
 
     internal fun matches(session: HistorySessionSummary): Boolean {
-        if (!showWirelessCharging &&
+        if (hideWirelessCharging &&
             session.ref.kind == SessionKind.CHARGING &&
             session.chargeSource == ChargeSource.WIRELESS
         ) {

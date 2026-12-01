@@ -298,10 +298,16 @@ class BatteryHistoryTest {
         val legacyCharge = makeSummary(SessionKind.CHARGING, 800, 30 * 60L, 40, 70, ChargeSource.UNKNOWN)
         val discharging = makeSummary(SessionKind.DISCHARGING, 900, 30 * 60L, 80, 60, ChargeSource.UNKNOWN)
 
-        val off = HistoryFilterSpec(HistoryFilterTier.OFF, showWirelessCharging = true)
-        assertFalse(off.isFilteringActive)
+        val defaults = HistoryFilterSpec()
+        assertEquals(HistoryFilterTier.STANDARD, defaults.tier)
+        assertFalse(defaults.hideWirelessCharging)
+        assertTrue(defaults.matches(wirelessCharge))
 
-        val standard = HistoryFilterSpec(HistoryFilterTier.STANDARD, showWirelessCharging = true)
+        val off = HistoryFilterSpec(HistoryFilterTier.OFF, hideWirelessCharging = false)
+        assertFalse(off.isFilteringActive)
+        assertTrue(off.matches(wirelessCharge))
+
+        val standard = HistoryFilterSpec(HistoryFilterTier.STANDARD, hideWirelessCharging = false)
         assertTrue(standard.isFilteringActive)
         assertTrue(standard.matches(longTrickleZero))
         assertTrue(standard.matches(fastCharge))
@@ -310,7 +316,7 @@ class BatteryHistoryTest {
         assertTrue(standard.matches(tinyDischarge))
         assertTrue(standard.matches(overnightStandby))
 
-        val extended = HistoryFilterSpec(HistoryFilterTier.EXTENDED, showWirelessCharging = true)
+        val extended = HistoryFilterSpec(HistoryFilterTier.EXTENDED, hideWirelessCharging = false)
         assertTrue(extended.isFilteringActive)
         assertFalse(extended.matches(longTrickleZero))
         assertTrue(extended.matches(fastCharge))
@@ -319,9 +325,10 @@ class BatteryHistoryTest {
         assertFalse(extended.matches(tinyDischarge))
         assertTrue(extended.matches(overnightStandby))
 
-        val hideWirelessOff = HistoryFilterSpec(HistoryFilterTier.OFF, showWirelessCharging = false)
+        val hideWirelessOff = HistoryFilterSpec(HistoryFilterTier.OFF, hideWirelessCharging = true)
         assertTrue(hideWirelessOff.isFilteringActive)
         assertFalse(hideWirelessOff.matches(wirelessCharge))
+        assertTrue(hideWirelessOff.matches(fastCharge))
         assertTrue(hideWirelessOff.matches(legacyCharge))
         assertTrue(hideWirelessOff.matches(discharging))
         assertTrue(hideWirelessOff.matches(longTrickleZero))

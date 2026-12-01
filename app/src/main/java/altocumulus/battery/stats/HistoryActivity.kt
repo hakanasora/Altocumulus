@@ -175,7 +175,7 @@ class HistoryActivity : ComponentActivity() {
                         filter = filterSpec,
                         enabled = canInteract,
                         onSelectTier = { tier -> updateFilter(filterSpec.copy(tier = tier)) },
-                        onToggleWireless = { show -> updateFilter(filterSpec.copy(showWirelessCharging = show)) }
+                        onToggleHideWireless = { hide -> updateFilter(filterSpec.copy(hideWirelessCharging = hide)) }
                     )
                 }
             ) {
@@ -192,7 +192,7 @@ class HistoryActivity : ComponentActivity() {
                         } else if (listDisplay.sections.isEmpty() && listDisplay.hiddenCount > 0) {
                             item {
                                 HistoryMessage("当前筛选已隐藏 ${listDisplay.hiddenCount} 条记录", "显示全部") {
-                                    updateFilter(HistoryFilterSpec(tier = HistoryFilterTier.OFF, showWirelessCharging = true))
+                                    updateFilter(HistoryFilterSpec(tier = HistoryFilterTier.OFF, hideWirelessCharging = false))
                                 }
                             }
                         }

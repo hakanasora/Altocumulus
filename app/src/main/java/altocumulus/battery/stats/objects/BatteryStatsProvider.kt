@@ -189,7 +189,7 @@ object BatteryStatsProvider {
     fun setHistoryFilterSpec(spec: HistoryFilterSpec) {
         sharedPreferences?.edit {
             putString("historyFilterTier", spec.tier.storageValue)
-            putBoolean("historyShowWirelessCharging", spec.showWirelessCharging)
+            putBoolean("historyHideWirelessCharging", spec.hideWirelessCharging)
         }
     }
 
@@ -208,7 +208,7 @@ object BatteryStatsProvider {
         val legacyEnabled = getBoolean("historyFilterShortZero", true)
         return HistoryFilterSpec(
             tier = HistoryFilterTier.fromStorage(rawTier, legacyEnabled),
-            showWirelessCharging = getBoolean("historyShowWirelessCharging", true)
+            hideWirelessCharging = getBoolean("historyHideWirelessCharging", false)
         )
     }
 }

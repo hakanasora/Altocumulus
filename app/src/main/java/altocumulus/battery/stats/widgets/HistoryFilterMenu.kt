@@ -202,7 +202,7 @@ internal fun HistoryFilterButton(
     filter: HistoryFilterSpec,
     enabled: Boolean = true,
     onSelectTier: (HistoryFilterTier) -> Unit,
-    onToggleWireless: (Boolean) -> Unit
+    onToggleHideWireless: (Boolean) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     LaunchedEffect(enabled) {
@@ -323,11 +323,11 @@ internal fun HistoryFilterButton(
                             color = MaterialTheme.colorScheme.tertiary
                         )
                         HistoryFilterMenuItem(
-                            label = "显示无线充电记录",
-                            checked = filter.showWirelessCharging,
+                            label = "隐藏无线充电记录",
+                            checked = filter.hideWirelessCharging,
                             kind = FilterMenuItemKind.CHECKBOX,
                             enabled = itemsEnabled,
-                            onClick = { onToggleWireless(!filter.showWirelessCharging) }
+                            onClick = { onToggleHideWireless(!filter.hideWirelessCharging) }
                         )
                     }
                 }
