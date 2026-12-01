@@ -30,5 +30,5 @@ dependencyResolutionManagement {
         google()
     }
 }
-rootProject.name = "Cumulus"
+rootProject.name = "Altocumulus"
 include(":app")

@@ -9,7 +9,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "cumulus.battery.stats"
+        applicationId = "altocumulus.battery.stats"
         minSdk = 23
         targetSdk = 37
         versionCode = 102000
@@ -50,7 +50,7 @@ android {
         }
     }
 
-    namespace = "cumulus.battery.stats"
+    namespace = "altocumulus.battery.stats"
 }
 
 kotlin {

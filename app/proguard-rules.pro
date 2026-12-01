@@ -1,3 +1,3 @@
--keep class cumulus.battery.stats.utils.SessionRef { *; }
--keep class cumulus.battery.stats.utils.SessionKind { *; }
--keep class cumulus.battery.stats.utils.SessionBoundary { *; }
+-keep class altocumulus.battery.stats.utils.SessionRef { *; }
+-keep class altocumulus.battery.stats.utils.SessionKind { *; }
+-keep class altocumulus.battery.stats.utils.SessionBoundary { *; }
