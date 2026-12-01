@@ -173,9 +173,28 @@ class BatteryHistoryTest {
         assertEquals(1, data.sessions.size)
         assertEquals(102L, data.sessions.single().ref.firstTimestamp)
     }
-    @Test fun sevenDayRetentionCannotInventStart() {
+    @Test fun thirtyDayRetentionCannotInventStart() {
         val now = HISTORY_WINDOW_SECONDS + 101
         assertTrue(snapshot(row(100, event = 2), row(102), row(104, 1, 1), now = now).sessions.isEmpty())
+    }
+    @Test fun thirtyDayBoundaryRetains29DaySessionAndDropsPreCutoffSession() {
+        val now = 40L * 24 * 3600
+        val preCutoffStart = now - 30L * 24 * 3600 - 1
+        val retainedStart = now - 29L * 24 * 3600
+        val preCutoffRows = listOf(
+            row(preCutoffStart, connected = 0, event = 2, capture = 1).recorded(1, 1_000),
+            row(preCutoffStart + 2, connected = 0, percentage = 49, capture = 1).recorded(2, 3_000),
+            row(preCutoffStart + 4, connected = 1, event = 1, capture = 1).recorded(3, 5_000)
+        )
+        val retainedRows = listOf(
+            row(retainedStart, connected = 0, event = 2, capture = 2).recorded(4, 1_000),
+            row(retainedStart + 2, connected = 0, percentage = 49, capture = 2).recorded(5, 3_000),
+            row(retainedStart + 4, connected = 1, event = 1, capture = 2).recorded(6, 5_000)
+        )
+        assertTrue(HistorySnapshot.build(preCutoffRows, now).sessions.isEmpty())
+        val retained = HistorySnapshot.build(preCutoffRows + retainedRows, now)
+        assertEquals(1, retained.sessions.size)
+        assertEquals(retainedStart, retained.sessions.single().ref.firstTimestamp)
     }
     @Test fun mutationDeletionExpiryAndEndpointChangeRejectIdentity() {
         val rows = complete()

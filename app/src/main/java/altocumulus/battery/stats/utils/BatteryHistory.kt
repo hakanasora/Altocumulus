@@ -12,7 +12,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-const val HISTORY_WINDOW_SECONDS = 7L * 24 * 3600
+const val HISTORY_WINDOW_SECONDS = 30L * 24 * 3600
 internal const val HISTORY_CHART_MAX_PADDING = 3600L
 // 12 missed screen-off samples (10s), or 60 screen-on samples (2s).
 const val HISTORY_GAP_SECONDS = 120L

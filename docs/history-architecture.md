@@ -1,6 +1,6 @@
 # Completed power-session history
 
-`HistorySnapshot.build` copies immutable samples from the retained seven-day window. A session starts at an actual power-connected or power-disconnected broadcast. The next opposite broadcast completes that session. Only completed sessions appear in history. Battery FULL and NOT_CHARGING do not create physical power boundaries.
+`HistorySnapshot.build` copies immutable samples from the retained 30-day window, and `BatteryHistoryLoader` loads the same 30-day window through `readHistoryIndexedSnapshot`. A session starts at an actual power-connected or power-disconnected broadcast. The next opposite broadcast completes that session. Only completed sessions appear in history. Battery FULL and NOT_CHARGING do not create physical power boundaries.
 
 A snapshot without an event cannot prove a start or an end. Unknown physical power, an unobserved power reversal, or a changed capture ID invalidates the candidate. A sampling gap alone does not complete a session. Within one capture, a later actual opposite event can complete a session across a gap, while chart paths and observed statistics exclude the missing interval.
 
@@ -17,6 +17,10 @@ Network values are 0 for unknown, 1 for WLAN, and 2 for cellular. Power states a
 Network capture uses the active network and its capabilities with `ACCESS_NETWORK_STATE`. A VPN-only or ambiguous active transport remains unknown. Cellular does not identify a mobile generation. No phone-state permission is needed.
 
 The existing second-resolution timestamp remains the primary key. A regular same-second sample cannot replace an event row. Two opposite events inside the same second can still replace each other. This storage limit can omit a very short session. The model does not invent a duration or a missing boundary.
+
+Database version 5 adds three derived index tables in `BatteryDataSQLHelper` and bounded reads for live screens. `HistorySessionIndex` stores completed session summaries and sample bounds (`firstSampleId`, `endpointSampleId`, `firstChartTime`, `endpointChartTime`, `chartPadding`). `BatteryHealthIndex` stores qualifying charging health segments. `HistoryIndexMeta` tracks `schemaVersion`, `lastProcessedSampleId`, `openSessionStartSampleId`, `openHealthStartSampleId`, and `hasLegacyRows`. `syncDerivedIndex` advances these tables incrementally in 4,096-row chunks and falls back to `syncDerivedIndexOrdered` when timestamps or capture IDs arrive out of order.
+
+`readHistoryIndexedSnapshot` returns `HistorySnapshot.fromIndex` with session summaries for the 30-day window without loading raw samples upfront. Opening a session loads only that session via `loadSessionForIndex`, its chart window via `readSessionSlice`, and its historical health via `readBatteryHealth`. Live screens also use bounded reads instead of `readAll`. Home reads the trailing 24-hour window (`readRecentRecords`) and backward-paged discharging usage (`readLatestDischargingUsageRecords`). Power Analysis reads the latest discharging run backward by `sampleId` (`readLatestDischargingSessionRecords`) with `readBatteryHealth`. Charging Process reads the active charging tail or latest charging run (`readLatestChargingSessionRecords`) with `readBatteryHealth`.
 
 ## Selection and analysis
 
@@ -36,6 +40,6 @@ The existing timestamp encoding is unchanged. Android 28 and newer stores local 
 
 ## Verification and limits
 
-The local regression suite covers event-only completion, FULL, unknown power, capture changes, retention, reference identity, endpoint statistics, network-switch reduction, and time labels. Run `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug` for the source checks. The final revision has 29 unit tests; its final build and emulator checks are recorded by the coordinating task.
+The local regression suite covers event-only completion, FULL, unknown power, capture changes, 30-day retention, reference identity, endpoint statistics, network-switch reduction, time labels, v5 derived index parity, bounded suffix reads, chart layout, and snapshot store transitions. Run `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug` for the source checks. The suite contains 93 unit tests across `BatteryHistoryTest` (47), `BatteryStatsRecordAnalysisTest` (16), `HistoryChartTest` (14), and `HistorySnapshotStoreTest` (16). Final build and emulator checks are recorded by the coordinating task.
 
 The banking warning has no verified cause in this revision. Accessibility flags, accessibility configuration, package identity, signing setup, overlay APIs, and screen APIs are unchanged. Only the sampling path adds power-event and active-network capture.
