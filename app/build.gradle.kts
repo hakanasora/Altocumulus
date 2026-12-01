@@ -12,8 +12,8 @@ android {
         applicationId = "altocumulus.battery.stats"
         minSdk = 23
         targetSdk = 37
-        versionCode = 102000
-        versionName = "1.2.0"
+        versionCode = 105000
+        versionName = "1.5.0"
 
         vectorDrawables {
             useSupportLibrary = true
