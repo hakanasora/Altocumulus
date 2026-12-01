@@ -108,7 +108,9 @@ class ChargingProcessActivity : ComponentActivity() {
     private fun updateRecordAnalysis() {
         lifecycleScope.launch {
             analysisReport = withContext(Dispatchers.IO) {
-                BatteryStatsRecordAnalysis(BatteryStatsRecorder.getRecords()).analyzeCharging()
+                val records = BatteryStatsRecorder.getLatestChargingSessionRecords()
+                val health = BatteryStatsRecorder.getBatteryHealth()
+                BatteryStatsRecordAnalysis(records, precomputedHealth = health).analyzeCharging()
             }
         }
     }

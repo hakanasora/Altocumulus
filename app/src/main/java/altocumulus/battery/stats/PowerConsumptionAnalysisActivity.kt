@@ -98,9 +98,10 @@ class PowerConsumptionAnalysisActivity : ComponentActivity() {
     private fun updateRecordAnalysis() {
         lifecycleScope.launch {
             analysisReport = withContext(Dispatchers.IO) {
-                val records = BatteryStatsRecorder.getRecords()
+                val records = BatteryStatsRecorder.getLatestDischargingSessionRecords()
+                val health = BatteryStatsRecorder.getBatteryHealth()
                 val capacity = BatteryStatsProvider.getBatteryDesignCapacity(applicationContext)
-                BatteryStatsRecordAnalysis(records).analyzePowerConsumption(capacity)
+                BatteryStatsRecordAnalysis(records, precomputedHealth = health).analyzePowerConsumption(capacity)
             }
         }
     }

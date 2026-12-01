@@ -619,4 +619,121 @@ class BatteryHistoryTest {
         assertEquals(5.0, appUsedPercentage(BatteryStatsReport(duration = 10, averagePower = 2000), ScreenPowerStats(20, 10, 2000))!!, 0.0001)
     }
     @Test fun emptySnapshotHasNoSessions() { assertTrue(snapshot().sessions.isEmpty()) }
+
+    @Test fun streamingSessionScannerMatchesFullBuildAndIncrementalResume() {
+        val rows = listOf(
+            row(100, connected = 0, event = 2, percentage = 95, network = 1, capture = 1).recorded(1, 1_000),
+            row(160, connected = 1, percentage = 94, network = 1, capture = 1).recorded(2, 3_000),
+            row(220, connected = 0, percentage = 93, network = 2, capture = 1).recorded(3, 5_000),
+            row(300, connected = 1, event = 1, percentage = 92, network = 2, capture = 1, pluggedType = 4).recorded(4, 200_000),
+            row(360, connected = 1, percentage = 95, network = 1, capture = 1, pluggedType = 4).recorded(5, 260_000),
+            row(420, connected = 0, event = 2, percentage = 96, network = 1, capture = 1).recorded(6, 320_000),
+            row(410, connected = 0, percentage = 95, network = 2, capture = 1).recorded(7, 350_000),
+            row(415, connected = 1, event = 1, percentage = 94, network = 2, capture = 1, pluggedType = 1).recorded(8, 380_000),
+            row(430, connected = 1, percentage = 96, network = 1, capture = 2, pluggedType = 1).recorded(9, 1_000),
+            row(440, connected = 1, event = 1, percentage = 50, network = 1, capture = 2, pluggedType = 1).recorded(10, 11_000),
+            row(500, connected = 1, percentage = 70, network = 1, capture = 2, pluggedType = 1).recorded(11, 71_000),
+            row(560, connected = 0, event = 2, percentage = 85, network = 1, capture = 2).recorded(12, 131_000)
+        )
+        val now = 600L
+        val expected = HistorySnapshot.build(rows, now)
+
+        val fullScanner = StreamingSessionScanner(collectSamples = true)
+        val fullEmitted = rows.mapNotNull { fullScanner.accept(HistorySample.from(it)) }
+        assertEquals(expected.sessions, fullEmitted.mapNotNull { it.session })
+        assertEquals(expected.summaries, fullEmitted.map { it.indexed.summary })
+
+        for (split in 1 until rows.size) {
+            val prefixScanner = StreamingSessionScanner(collectSamples = true)
+            val combined = mutableListOf<StreamingSessionScanner.EmittedSession>()
+            for (i in 0 until split) {
+                prefixScanner.accept(HistorySample.from(rows[i]))?.let(combined::add)
+            }
+            val resumeId = prefixScanner.openSessionStartSampleId ?: (rows[split - 1].sampleId + 1L)
+            val resumeScanner = StreamingSessionScanner(collectSamples = true)
+            for (item in rows) {
+                if (item.sampleId >= resumeId) {
+                    resumeScanner.accept(HistorySample.from(item))?.let(combined::add)
+                }
+            }
+            assertEquals("split=$split sessions mismatch", expected.sessions, combined.mapNotNull { it.session })
+            assertEquals("split=$split summaries mismatch", expected.summaries, combined.map { it.indexed.summary })
+        }
+    }
+
+    @Test fun indexedSnapshotMatchesInMemorySnapshotForSummariesChartsAndAnalysis() {
+        val rows = buildList {
+            add(row(50, connected = 1, event = 1, percentage = 40, network = 1, capture = 1, pluggedType = 1).recorded(1, 1_000))
+            for (i in 1..105) {
+                add(row(50L + i * 10L, connected = 1, percentage = 40 + i / 2, power = 15000, network = 1, capture = 1, pluggedType = 1).recorded(1L + i, 1_000L + i * 10_000L))
+            }
+            add(row(1200, connected = 0, event = 2, percentage = 92, network = 1, capture = 1).recorded(107, 1_151_000))
+            for (i in 1..15) {
+                add(row(1200L + i * 10L, connected = 0, percentage = 92 - i / 5, power = -2500, network = if (i < 8) 1 else 2, capture = 1).recorded(107L + i, 1_151_000L + i * 10_000L))
+            }
+            add(row(1400, connected = 1, event = 1, percentage = 89, network = 2, capture = 1, pluggedType = 4).recorded(123, 1_351_000))
+            add(row(1460, connected = 1, percentage = 91, network = 2, capture = 1, pluggedType = 4).recorded(124, 1_411_000))
+        }
+        val now = 1500L
+        val inMemory = HistorySnapshot.build(rows, now)
+        val scanner = StreamingSessionScanner(collectSamples = false)
+        val indexedSessions = rows.mapNotNull { scanner.accept(HistorySample.from(it))?.indexed }
+        val healthScanner = StreamingHealthScanner()
+        val healthSegments = rows.mapNotNull { healthScanner.accept(it) } + listOfNotNull(healthScanner.finish())
+
+        val indexed = HistorySnapshot.fromIndex(
+            indexedSessions = indexedSessions,
+            now = now,
+            lastSampleId = rows.maxOf { it.sampleId },
+            loadSession = { target ->
+                val s = StreamingSessionScanner(collectSamples = true)
+                rows.asSequence()
+                    .filter { it.captureId == target.captureId && it.sampleId in target.firstSampleId..target.endpointSampleId }
+                    .mapNotNull { s.accept(HistorySample.from(it))?.session }
+                    .firstOrNull { it.ref == target.summary.ref }
+            },
+            loadSlice = { target, start, end ->
+                rows.filter {
+                    it.captureId == target.captureId &&
+                        it.elapsedRealtimeMs != null &&
+                        it.elapsedRealtimeMs in start..end
+                }.map(HistorySample::from)
+            },
+            loadHealth = { target, _ ->
+                val segments = healthSegments.filter { it.endSampleId <= target.endpointSampleId }
+                aggregateHealthSegments(segments)
+            }
+        )
+
+        assertEquals(HistoryData(inMemory).sessions, HistoryData(indexed).sessions)
+        assertEquals(inMemory.expiresAt, indexed.expiresAt)
+        assertEquals(inMemory.chartTailEnd, indexed.chartTailEnd)
+        assertEquals(inMemory.lastSampleId, indexed.lastSampleId)
+        for (expectedSession in inMemory.sessions) {
+            val ref = expectedSession.ref
+            assertEquals(expectedSession.summary, indexed.resolveSummary(ref))
+            val resolved = checkNotNull(indexed.resolve(ref))
+            assertEquals(expectedSession, resolved)
+
+            val expectedChart = inMemory.chart(expectedSession)
+            val indexedChart = indexed.chart(resolved)
+            assertEquals(expectedChart.start, indexedChart.start)
+            assertEquals(expectedChart.end, indexedChart.end)
+            assertEquals(expectedChart.contextRuns, indexedChart.contextRuns)
+            assertEquals(expectedChart.selectedRuns, indexedChart.selectedRuns)
+            assertEquals(expectedChart.layout(300f), indexedChart.layout(300f))
+
+            if (ref.kind == SessionKind.CHARGING) {
+                assertEquals(
+                    inMemory.analysis(expectedSession, now).analyzeCharging(),
+                    indexed.analysis(resolved, now).analyzeCharging()
+                )
+            } else {
+                assertEquals(
+                    inMemory.analysis(expectedSession, now).analyzePowerConsumption(5000),
+                    indexed.analysis(resolved, now).analyzePowerConsumption(5000)
+                )
+            }
+        }
+    }
 }

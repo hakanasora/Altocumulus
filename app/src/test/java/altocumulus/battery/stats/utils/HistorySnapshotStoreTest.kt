@@ -446,6 +446,65 @@ class HistorySnapshotStoreTest {
         }
     }
 
+    @Test
+    fun indexedSnapshotSupportsStoreResolveSummaryHandoffAndLiveTail() = runBlocking {
+        val time = AtomicLong(222)
+        val captured = records.mapIndexed { index, item ->
+            item.copy(sampleId = index.toLong() + 1, elapsedRealtimeMs = item.timestamp * 1000)
+        }
+        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        try {
+            val store = HistorySnapshotStore(scope, time::get) { now ->
+                val scanner = StreamingSessionScanner(collectSamples = false)
+                val indexedSessions = captured.mapNotNull { scanner.accept(HistorySample.from(it))?.indexed }
+                HistoryData(
+                    HistorySnapshot.fromIndex(
+                        indexedSessions = indexedSessions,
+                        now = now,
+                        lastSampleId = captured.maxOf { it.sampleId },
+                        loadSession = { target ->
+                            val s = StreamingSessionScanner(collectSamples = true)
+                            captured.asSequence()
+                                .mapNotNull { s.accept(HistorySample.from(it))?.session }
+                                .firstOrNull { it.ref == target.summary.ref }
+                        },
+                        loadSlice = { target, start, end ->
+                            captured.filter {
+                                it.captureId == target.captureId &&
+                                    it.elapsedRealtimeMs != null &&
+                                    it.elapsedRealtimeMs in start..end
+                            }.map(HistorySample::from)
+                        }
+                    )
+                )
+            }
+            store.warm()
+            val original = ready(store)
+            val summary = original.data.sessions.single()
+            assertEquals(summary, store.resolveSummary(original, summary.ref))
+            val initialInput = checkNotNull(store.chartInput(original, summary))
+            val initialSource = HistoryDetailSource(original, summary, initialInput)
+            assertTrue(store.isCurrent(initialSource))
+
+            val prepared = PreparedHistoryOverview(
+                HistoryDetailSource(original, checkNotNull(store.resolve(original, summary.ref)), initialInput),
+                original.snapshot.chart(checkNotNull(store.resolve(original, summary.ref)), initialInput)
+            )
+            assertTrue(store.handOff(prepared))
+
+            store.committed(row(223).copy(sampleId = 4, elapsedRealtimeMs = 220100, batteryPercentage = 49))
+            assertFalse(store.isCurrent(initialSource))
+            assertNull(store.takePreparedOverview(original, summary.ref))
+
+            val updatedInput = checkNotNull(store.chartInput(original, summary))
+            assertEquals(listOf(4L), updatedInput.tail.map { it.sampleId })
+            val updatedChart = original.snapshot.chart(checkNotNull(store.resolve(original, summary.ref)), updatedInput)
+            assertEquals(220100L, updatedChart.end)
+        } finally {
+            scope.cancel()
+        }
+    }
+
     private fun prepare(store: HistorySnapshotStore, ready: HistorySnapshotStore.Loaded): PreparedHistoryOverview {
         val source = source(store, ready)
         return PreparedHistoryOverview(source, ready.snapshot.chart(source.session, source.input))

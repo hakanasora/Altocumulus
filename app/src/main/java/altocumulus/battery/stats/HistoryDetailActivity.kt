@@ -191,25 +191,25 @@ class HistoryDetailActivity : ComponentActivity() {
         if (value.refresh != HistorySnapshotStore.Refresh.Fresh) return
 
         val ready = value.loaded
-        val session = history.resolve(ready, selected)
-        if (session == null) {
+        val summary = history.resolveSummary(ready, selected)
+        if (summary == null) {
             if (history.isFresh(ready)) detail = Detail.Unavailable
             return
         }
-        val input = history.chartInput(ready, session) ?: return
-        val source = HistoryDetailSource(ready, session, input)
+        val input = history.chartInput(ready, summary) ?: return
+        val source = HistoryDetailSource(ready, summary, input)
         val prior = detail as? Detail.Content
         val warmed = history.takePreparedOverview(ready, selected)
         val chart = if (warmed != null) Section.Ready(warmed) else
             prior?.chart as? Section.Ready ?: Section.Pending
         val statistics = prior?.statistics as? Section.Ready ?: Section.Pending
         detail = Detail.Content(
-            summary = session.summary,
+            summary = summary,
             chart = chart,
             statistics = statistics
         )
         if (warmed == null || warmed.source.input != input) loadChart(source, (chart as? Section.Ready)?.value)
-        loadAnalysis(ready, session, (statistics as? Section.Ready)?.value)
+        loadAnalysis(ready, selected, (statistics as? Section.Ready)?.value)
     }
 
     private fun loadChart(source: HistoryDetailSource, previous: PreparedHistoryOverview?) {
@@ -217,7 +217,7 @@ class HistoryDetailActivity : ComponentActivity() {
             var request = source
             while (history.isFresh(request.loaded)) {
                 val result = try {
-                    val chart = withContext(Dispatchers.Default) {
+                    val chart = withContext(Dispatchers.IO) {
                         previous?.takeIf { request.hasSameData(it.source) }?.chart
                             ?: request.loadChart { ensureActive() }
                     }
@@ -232,7 +232,7 @@ class HistoryDetailActivity : ComponentActivity() {
                     detail = current.copy(chart = result)
                     return@launch
                 }
-                val latest = history.chartInput(request.loaded, request.session) ?: return@launch
+                val latest = history.chartInput(request.loaded, request.summary) ?: return@launch
                 request = request.copy(input = latest)
             }
         }
@@ -240,7 +240,7 @@ class HistoryDetailActivity : ComponentActivity() {
 
     private fun loadAnalysis(
         loaded: HistorySnapshotStore.Loaded,
-        session: Session,
+        ref: SessionRef,
         previous: PreparedHistoryAnalysis?
     ) {
         analysisJob = lifecycleScope.launch {
@@ -249,6 +249,8 @@ class HistoryDetailActivity : ComponentActivity() {
             val result = try {
                 val report = withContext(Dispatchers.IO) {
                     historyTrace("History statistics") {
+                        val session = loaded.snapshot.resolve(ref)
+                            ?: error("Session unavailable")
                         val input = loaded.snapshot.analysisInput(session, GetTimeStamp())
                         prepareHistoryAnalysis(applicationContext, input, previous)
                     }

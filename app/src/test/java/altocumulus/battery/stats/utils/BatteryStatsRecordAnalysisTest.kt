@@ -268,4 +268,176 @@ class BatteryStatsRecordAnalysisTest {
         assertEquals(120L, report.chargingStats.duration)
         assertEquals(18000, report.chargingStats.averagePower)
     }
+
+    @Test fun streamingHealthScannerAndBoundaryReEvalMatchFullCalculation() {
+        val seg1 = (0..105).map { i ->
+            BatteryStatsItem(
+                timestamp = 1_000L + i * 30L,
+                packageName = "app",
+                batteryStatus = BatteryManager.BATTERY_STATUS_CHARGING,
+                batteryPercentage = 10 + i * 60 / 105,
+                batteryPower = 15_000 + i * 10,
+                batteryTemperature = 33,
+                captureId = 1L,
+                sampleId = 1L + i,
+                elapsedRealtimeMs = 1_000L + i * 30_000L
+            )
+        }
+        val shortSeg = (0..50).map { i ->
+            BatteryStatsItem(
+                timestamp = 5_000L + i * 30L,
+                packageName = "app",
+                batteryStatus = BatteryManager.BATTERY_STATUS_CHARGING,
+                batteryPercentage = 20 + i,
+                batteryPower = 12_000,
+                batteryTemperature = 32,
+                captureId = 1L,
+                sampleId = 200L + i,
+                elapsedRealtimeMs = 4_001_000L + i * 30_000L
+            )
+        }
+        val lowGainSeg = (0..110).map { i ->
+            BatteryStatsItem(
+                timestamp = 7_000L + i * 30L,
+                packageName = "app",
+                batteryStatus = BatteryManager.BATTERY_STATUS_CHARGING,
+                batteryPercentage = 40 + i * 40 / 110,
+                batteryPower = 12_000,
+                batteryTemperature = 32,
+                captureId = 1L,
+                sampleId = 300L + i,
+                elapsedRealtimeMs = 6_001_000L + i * 30_000L
+            )
+        }
+        val gapSplitA = (0..105).map { i ->
+            BatteryStatsItem(
+                timestamp = 12_000L + i * 30L,
+                packageName = "app",
+                batteryStatus = BatteryManager.BATTERY_STATUS_CHARGING,
+                batteryPercentage = 15 + i * 55 / 105,
+                batteryPower = 18_000,
+                batteryTemperature = 34,
+                captureId = 1L,
+                sampleId = 500L + i,
+                elapsedRealtimeMs = 11_000_000L + i * 30_000L
+            )
+        }
+        val gapSplitB = (0..105).map { i ->
+            BatteryStatsItem(
+                timestamp = 12_000L + 105 * 30L + 200L + i * 30L,
+                packageName = "app",
+                batteryStatus = BatteryManager.BATTERY_STATUS_CHARGING,
+                batteryPercentage = 20 + i * 55 / 105,
+                batteryPower = 16_000,
+                batteryTemperature = 34,
+                captureId = 2L,
+                sampleId = 700L + i,
+                elapsedRealtimeMs = 1_000L + i * 30_000L
+            )
+        }
+        val allRows = seg1 + shortSeg + lowGainSeg + gapSplitA + gapSplitB
+        val expectedFull = BatteryStatsRecordAnalysis(allRows).analyzeCharging().batteryHealth
+        assertEquals(3, expectedFull.sampleSize)
+
+        val scanner = StreamingHealthScanner()
+        val fullSegments = allRows.mapNotNull { scanner.accept(it) } + listOfNotNull(scanner.finish())
+        assertEquals(expectedFull, aggregateHealthSegments(fullSegments))
+
+        val midSplit = seg1.size + shortSeg.size + 40
+        val prefixScanner = StreamingHealthScanner()
+        val combined = mutableListOf<IndexedHealthSegment>()
+        for (i in 0 until midSplit) {
+            prefixScanner.accept(allRows[i])?.let(combined::add)
+        }
+        val resumeId = prefixScanner.openRunStartSampleId ?: (allRows[midSplit - 1].sampleId + 1L)
+        val resumeScanner = StreamingHealthScanner()
+        for (item in allRows) {
+            if (item.sampleId >= resumeId) {
+                resumeScanner.accept(item)?.let(combined::add)
+            }
+        }
+        resumeScanner.finish()?.let(combined::add)
+        assertEquals(expectedFull, aggregateHealthSegments(combined))
+
+        val cutoff = 1_000L + 10L * 30L
+        val windowedRows = allRows.filter { it.timestamp >= cutoff }
+        val expectedWindowed = BatteryStatsRecordAnalysis(windowedRows).analyzeCharging().batteryHealth
+        val reEvalSegments = fullSegments.filter { it.endTimestamp >= cutoff }.flatMap { segment ->
+            if (segment.startTimestamp >= cutoff) {
+                listOf(segment)
+            } else {
+                val reScanner = StreamingHealthScanner()
+                val res = allRows.asSequence()
+                    .filter { it.sampleId in segment.startSampleId..segment.endSampleId && it.timestamp >= cutoff }
+                    .mapNotNull { reScanner.accept(it) }
+                    .toMutableList()
+                reScanner.finish()?.let(res::add)
+                res
+            }
+        }
+        assertEquals(expectedWindowed, aggregateHealthSegments(reEvalSegments))
+    }
+
+    @Test fun boundedSuffixesAndPrecomputedHealthMatchFullHistoryAnalysis() {
+        val now = GetTimeStamp()
+        val olderCharge = (0..110).map { i ->
+            BatteryStatsItem(
+                timestamp = now - 5_000L + i * 20L,
+                packageName = "app",
+                batteryStatus = BatteryManager.BATTERY_STATUS_CHARGING,
+                batteryPercentage = 15 + i * 70 / 110,
+                batteryPower = 18_000,
+                batteryTemperature = 33,
+                powerConnected = 1,
+                captureId = 1L,
+                sampleId = 1L + i,
+                elapsedRealtimeMs = 1_000L + i * 20_000L
+            )
+        }
+        val discharge = (0..20).map { i ->
+            BatteryStatsItem(
+                timestamp = now - 2_000L + i * 30L,
+                packageName = if (i % 4 == 0) "standby" else "com.example.app",
+                batteryStatus = BatteryManager.BATTERY_STATUS_DISCHARGING,
+                batteryPercentage = 85 - i / 2,
+                batteryPower = -2_400,
+                batteryTemperature = 31,
+                powerConnected = 0,
+                captureId = 1L,
+                sampleId = 200L + i,
+                elapsedRealtimeMs = 3_000_000L + i * 30_000L
+            )
+        }
+        val tinyRecentCharge = (0..4).map { i ->
+            BatteryStatsItem(
+                timestamp = now - 20L + i * 4L,
+                packageName = "app",
+                batteryStatus = BatteryManager.BATTERY_STATUS_CHARGING,
+                batteryPercentage = 75,
+                batteryPower = 10_000,
+                batteryTemperature = 31,
+                powerConnected = 1,
+                captureId = 1L,
+                sampleId = 300L + i,
+                elapsedRealtimeMs = 5_000_000L + i * 4_000L
+            )
+        }
+        val allRows = olderCharge + discharge + tinyRecentCharge
+        val fullAnalyzer = BatteryStatsRecordAnalysis(allRows)
+        val expectedHealth = fullAnalyzer.analyzeCharging().batteryHealth
+
+        assertEquals(
+            fullAnalyzer.analyzePowerConsumption(5000),
+            BatteryStatsRecordAnalysis(discharge, precomputedHealth = expectedHealth).analyzePowerConsumption(5000)
+        )
+        assertEquals(
+            fullAnalyzer.analyzeCharging(),
+            BatteryStatsRecordAnalysis(olderCharge, precomputedHealth = expectedHealth).analyzeCharging()
+        )
+        val usageSuffix = allRows.filter { it.timestamp >= now - 24L * 3600L }
+        assertEquals(
+            fullAnalyzer.analyzeUsage(),
+            BatteryStatsRecordAnalysis(usageSuffix).analyzeUsage()
+        )
+    }
 }

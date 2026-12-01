@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteException
 import android.os.Handler
 import android.os.Looper
 import altocumulus.battery.stats.utils.BatteryDataSQLHelper
+import altocumulus.battery.stats.utils.BatteryHealthReport
 import altocumulus.battery.stats.utils.BatteryHistoryLoader
 import altocumulus.battery.stats.utils.BatteryStatsItem
 import altocumulus.battery.stats.utils.DeletedSessionKey
@@ -31,11 +32,18 @@ object BatteryStatsRecorder {
         }
     }
 
-    fun getRecords(): MutableList<BatteryStatsItem> = sqlHelper?.readAll() ?: mutableListOf()
     fun getLatestRecord(): BatteryStatsItem? = sqlHelper?.readLatest()
     internal fun getActiveChargingRecords(): List<BatteryStatsItem> = sqlHelper?.readActiveChargingRecords().orEmpty()
     internal fun getRecentRecords(windowSeconds: Long): List<BatteryStatsItem> =
         sqlHelper?.readRecentRecords(GetTimeStamp(), windowSeconds).orEmpty()
+    internal fun getLatestDischargingUsageRecords(windowSeconds: Long): List<BatteryStatsItem> =
+        sqlHelper?.readLatestDischargingUsageRecords(GetTimeStamp(), windowSeconds).orEmpty()
+    internal fun getLatestDischargingSessionRecords(): List<BatteryStatsItem> =
+        sqlHelper?.readLatestDischargingSessionRecords().orEmpty()
+    internal fun getLatestChargingSessionRecords(): List<BatteryStatsItem> =
+        sqlHelper?.readLatestChargingSessionRecords(GetTimeStamp()).orEmpty()
+    internal fun getBatteryHealth(): BatteryHealthReport =
+        sqlHelper?.readBatteryHealth(GetTimeStamp()) ?: BatteryHealthReport()
     fun optimize() { writer.execute { sqlHelper?.optimize() } }
     internal fun deleteHistoryData(context: Context, onComplete: (Boolean) -> Unit) {
         mutateHistory(context, clearVisible = true, onComplete = onComplete) { it.deleteAll() }

@@ -603,7 +603,9 @@ class MainActivity : ComponentActivity() {
                     nowMs - lastAnalysisRefreshAtMs >= CHARGING_ANALYSIS_REFRESH_INTERVAL_MS)
                 if (refreshUsage) {
                     usageReport = withContext(Dispatchers.IO) {
-                        BatteryStatsRecordAnalysis(BatteryStatsRecorder.getRecords()).analyzeUsage()
+                        BatteryStatsRecordAnalysis(
+                            BatteryStatsRecorder.getLatestDischargingUsageRecords(HOME_CHART_WINDOW_SECONDS)
+                        ).analyzeUsage()
                     }
                     lastChartRefreshAtMs = SystemClock.elapsedRealtime()
                 } else if (charging && nowMs - lastChartRefreshAtMs >= CHARGING_CHART_REFRESH_INTERVAL_MS) {

@@ -40,6 +40,118 @@ data class BatteryHealthReport(
     var estimatingCapacity: Int = 0
 )
 
+internal data class IndexedHealthSegment(
+    val startSampleId: Long,
+    val endSampleId: Long,
+    val startTimestamp: Long,
+    val endTimestamp: Long,
+    val usesUtcTime: Boolean,
+    val chargedPercentage: Int,
+    val chargedCapacity: Int
+)
+
+internal fun healthIntervalDuration(
+    currentRecord: BatteryStatsItem,
+    nextRecord: BatteryStatsItem
+): Long {
+    if (nextRecord.captureId != currentRecord.captureId &&
+        (nextRecord.elapsedRealtimeMs != null || currentRecord.elapsedRealtimeMs != null)
+    ) return 0L
+    return nextRecord.secondsSince(currentRecord)
+}
+
+internal class StreamingHealthScanner {
+    private var startItem: BatteryStatsItem? = null
+    private var lastItem: BatteryStatsItem? = null
+    private var sampleCount = 0
+    private var firstPercentage = 0
+    private var maxPercentage = 0
+    private var chargedCapacitySum = 0.0
+
+    val openRunStartSampleId: Long?
+        get() = startItem?.sampleId
+
+    fun accept(record: BatteryStatsItem): IndexedHealthSegment? {
+        val eligible = record.batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING &&
+            record.batteryPercentage in 0..100
+        val previous = lastItem
+        if (previous == null) {
+            if (eligible) startRun(record)
+            return null
+        }
+        val duration = if (eligible) healthIntervalDuration(previous, record) else 0L
+        if (eligible && duration in 1L..MAX_RECORD_GAP_SECONDS) {
+            sampleCount++
+            if (record.batteryPercentage > maxPercentage) {
+                maxPercentage = record.batteryPercentage
+            }
+            val power = (previous.batteryPower + record.batteryPower).toDouble() / 2.0
+            chargedCapacitySum += power * duration / 3600.0
+            lastItem = record
+            return null
+        }
+        val emitted = closeRun()
+        if (eligible) startRun(record)
+        return emitted
+    }
+
+    fun finish(): IndexedHealthSegment? = closeRun()
+
+    private fun startRun(record: BatteryStatsItem) {
+        startItem = record
+        lastItem = record
+        sampleCount = 1
+        firstPercentage = record.batteryPercentage
+        maxPercentage = record.batteryPercentage
+        chargedCapacitySum = 0.0
+    }
+
+    private fun closeRun(): IndexedHealthSegment? {
+        val start = startItem ?: return null
+        val end = lastItem ?: return null
+        val chargedPercentage = maxPercentage - firstPercentage
+        val result = if (sampleCount > 100 && chargedPercentage > 50) {
+            IndexedHealthSegment(
+                startSampleId = start.sampleId,
+                endSampleId = end.sampleId,
+                startTimestamp = start.timestamp,
+                endTimestamp = end.timestamp,
+                usesUtcTime = start.elapsedRealtimeMs != null,
+                chargedPercentage = chargedPercentage,
+                chargedCapacity = chargedCapacitySum.toInt()
+            )
+        } else {
+            null
+        }
+        startItem = null
+        lastItem = null
+        sampleCount = 0
+        firstPercentage = 0
+        maxPercentage = 0
+        chargedCapacitySum = 0.0
+        return result
+    }
+}
+
+internal fun aggregateHealthSegments(segments: Iterable<IndexedHealthSegment>): BatteryHealthReport {
+    val report = BatteryHealthReport()
+    for (segment in segments) {
+        report.totalChargedPercentage += segment.chargedPercentage
+        report.totalChargedCapacity += segment.chargedCapacity
+        report.sampleSize++
+    }
+    if (report.totalChargedPercentage > 0 && report.totalChargedCapacity > 0) {
+        report.estimatingCapacity =
+            (report.totalChargedCapacity.toDouble() * 100.0 / report.totalChargedPercentage).toInt()
+    }
+    return report
+}
+
+internal fun BatteryStatsItem.isDischarging(): Boolean =
+    batteryPercentage in 0..100 &&
+        (batteryStatus == BatteryManager.BATTERY_STATUS_DISCHARGING ||
+            batteryStatus == BatteryManager.BATTERY_STATUS_NOT_CHARGING)
+
 data class BatteryStatsReport(
     var duration: Long = 0L,
     var percentageDifference: Int = 0,
@@ -87,9 +199,13 @@ class BatteryStatsRecordAnalysis private constructor(
     private val chargingRecords: List<BatteryStatsItem>,
     private val historical: Boolean,
     private val endpointRecord: BatteryStatsItem? = null,
-    private val chargingEndpoint: BatteryStatsItem? = null
+    private val chargingEndpoint: BatteryStatsItem? = null,
+    private val precomputedHealth: BatteryHealthReport? = null
 ) {
-    constructor(records: List<BatteryStatsItem>) : this(records, emptyList(), emptyList(), false)
+    constructor(
+        records: List<BatteryStatsItem>,
+        precomputedHealth: BatteryHealthReport? = null
+    ) : this(records, emptyList(), emptyList(), false, precomputedHealth = precomputedHealth)
 
     private val selectedDischargingRecords by lazy {
         if (historical) dischargingRecords else getLastDischargingRecords()
@@ -99,7 +215,17 @@ class BatteryStatsRecordAnalysis private constructor(
     }
 
     companion object {
-        fun forSession(session: Session, healthRecords: List<BatteryStatsItem>): BatteryStatsRecordAnalysis {
+        fun forSession(session: Session, healthRecords: List<BatteryStatsItem>): BatteryStatsRecordAnalysis =
+            createForSession(session, healthRecords, null)
+
+        fun forSession(session: Session, healthReport: BatteryHealthReport): BatteryStatsRecordAnalysis =
+            createForSession(session, emptyList(), healthReport)
+
+        private fun createForSession(
+            session: Session,
+            healthRecords: List<BatteryStatsItem>,
+            healthReport: BatteryHealthReport?
+        ): BatteryStatsRecordAnalysis {
             val last = session.samples.last()
             val endpoint = session.endpoint.copy(
                 packageName = last.packageName, status = last.status, power = last.power, temperature = last.temperature
@@ -112,7 +238,8 @@ class BatteryStatsRecordAnalysis private constructor(
                 if (charging) samples else emptyList(),
                 true,
                 endpointRecord = endpoint.takeUnless { charging },
-                chargingEndpoint = session.endpoint.toRecord().takeIf { charging }
+                chargingEndpoint = session.endpoint.toRecord().takeIf { charging },
+                precomputedHealth = healthReport
             )
         }
     }
@@ -383,12 +510,7 @@ class BatteryStatsRecordAnalysis private constructor(
     private fun getIntervalDuration(
         currentRecord: BatteryStatsItem,
         nextRecord: BatteryStatsItem
-    ): Long {
-        if (nextRecord.captureId != currentRecord.captureId &&
-            (nextRecord.elapsedRealtimeMs != null || currentRecord.elapsedRealtimeMs != null)
-        ) return 0
-        return nextRecord.secondsSince(currentRecord)
-    }
+    ): Long = healthIntervalDuration(currentRecord, nextRecord)
 
     private fun calculateScreenPowerStats(
         batteryEnergyCapacityMwh: Double = 0.0
@@ -494,12 +616,6 @@ class BatteryStatsRecordAnalysis private constructor(
             .roundToLong()
     }
 
-    private fun BatteryStatsItem.isDischarging(): Boolean {
-        return batteryPercentage in 0..100 &&
-            (batteryStatus == BatteryManager.BATTERY_STATUS_DISCHARGING ||
-                batteryStatus == BatteryManager.BATTERY_STATUS_NOT_CHARGING)
-    }
-
     private fun calculateAppStats(): Map<String, BatteryStatsReport> {
         val appStats: MutableMap<String, BatteryStatsReport> = mutableMapOf()
         if (selectedDischargingRecords.isNotEmpty()) {
@@ -568,62 +684,14 @@ class BatteryStatsRecordAnalysis private constructor(
     }
 
     private fun calculateBatteryHealth(): BatteryHealthReport {
-        if (records.isNotEmpty()) {
-            val samples: MutableList<List<BatteryStatsItem>> = mutableListOf()
-            var pos = 0
-            while (pos < records.lastIndex) {
-                if (records[pos].batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING &&
-                    records[pos].batteryPercentage in 0..100
-                ) {
-                    val sample: MutableList<BatteryStatsItem> = mutableListOf()
-                    for (i in pos until records.size) {
-                        if (records[i].batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING &&
-                            records[i].batteryPercentage in 0..100 &&
-                            (sample.isEmpty() || getIntervalDuration(sample.last(), records[i]) in 1L..MAX_RECORD_GAP_SECONDS)) {
-                            sample.add(records[i])
-                        } else {
-                            break
-                        }
-                    }
-                    samples.add(sample)
-                    pos += sample.size
-                } else {
-                    pos++
-                }
-            }
-
-            val report = BatteryHealthReport()
-            for (sample in samples) {
-                var maxPercentage = sample.first().batteryPercentage
-                for (item in sample) {
-                    if (item.batteryPercentage > maxPercentage) {
-                        maxPercentage = item.batteryPercentage
-                    }
-                }
-
-                val chargedPercentage = maxPercentage - sample.first().batteryPercentage
-                if (sample.size > 100 && chargedPercentage > 50) {
-                    report.totalChargedPercentage += chargedPercentage
-                    report.sampleSize++
-
-                    var chargedCapacity = 0.0
-                    for (i in 0 until sample.size - 1) {
-                        val duration = getIntervalDuration(sample[i], sample[i + 1])
-                        if (duration in 1..MAX_RECORD_GAP_SECONDS) {
-                            val power =
-                                (sample[i].batteryPower + sample[i + 1].batteryPower).toDouble() / 2.0
-                            chargedCapacity += power * duration / 3600.0
-                        }
-                    }
-                    report.totalChargedCapacity += chargedCapacity.toInt()
-                }
-            }
-            if (report.totalChargedPercentage > 0 && report.totalChargedCapacity > 0) {
-                report.estimatingCapacity =
-                    (report.totalChargedCapacity.toDouble() * 100.0 / report.totalChargedPercentage).toInt()
-            }
-            return report
+        precomputedHealth?.let { return it }
+        if (records.isEmpty()) return BatteryHealthReport()
+        val scanner = StreamingHealthScanner()
+        val segments = mutableListOf<IndexedHealthSegment>()
+        for (record in records) {
+            scanner.accept(record)?.let(segments::add)
         }
-        return BatteryHealthReport()
+        scanner.finish()?.let(segments::add)
+        return aggregateHealthSegments(segments)
     }
 }

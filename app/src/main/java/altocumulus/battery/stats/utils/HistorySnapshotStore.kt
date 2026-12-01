@@ -113,6 +113,10 @@ internal class HistorySnapshotStore(
         (current(timestamp) as? State.Content)?.let { it.loaded === loaded && it.refresh == Refresh.Fresh } == true
 
     @Synchronized
+    fun resolveSummary(loaded: Loaded, ref: SessionRef): HistorySessionSummary? =
+        if (ref.toDeletedKey() !in pendingDeletedKeys && isFresh(loaded)) loaded.snapshot.resolveSummary(ref) else null
+
+    @Synchronized
     fun resolve(loaded: Loaded, ref: SessionRef): Session? =
         if (ref.toDeletedKey() !in pendingDeletedKeys && isFresh(loaded)) loaded.snapshot.resolve(ref) else null
 
@@ -127,7 +131,7 @@ internal class HistorySnapshotStore(
     fun takePreparedOverview(ready: Loaded, ref: SessionRef): PreparedHistoryOverview? {
         val prepared = nextOverview ?: return null
         nextOverview = null
-        return prepared.takeIf { it.source.loaded === ready && it.source.session.ref == ref && isCurrent(it.source) }
+        return prepared.takeIf { it.source.loaded === ready && it.source.summary.ref == ref && isCurrent(it.source) }
     }
 
     @Synchronized
@@ -135,32 +139,41 @@ internal class HistorySnapshotStore(
         val timestamp = now()
         val ready = source.loaded
         if (!isFresh(ready, timestamp)) return false
-        val session = source.session
-        val samples = chartTail(session, timestamp).iterator()
+        val summary = source.summary
+        val samples = chartTail(summary, timestamp).iterator()
         val tail = source.input.tail
         val first = if (samples.hasNext()) samples.next() else null
         if (first != tail.firstOrNull()) return false
-        if (ready.snapshot.chartBaseRows(session, timestamp, first?.timestamp) != source.input.baseRows) return false
+        if (!ready.snapshot.matchesChartBase(summary, timestamp, first?.timestamp, source.input)) return false
         return tail.asSequence().drop(1).all { samples.hasNext() && it == samples.next() } && !samples.hasNext()
     }
 
     @Synchronized
-    fun chartInput(ready: Loaded, session: Session): HistorySnapshot.ChartInput? {
+    fun chartInput(ready: Loaded, session: Session): HistorySnapshot.ChartInput? =
+        chartInput(ready, session.summary)
+
+    @Synchronized
+    fun chartInput(ready: Loaded, summary: HistorySessionSummary): HistorySnapshot.ChartInput? {
         val timestamp = now()
         if (!isFresh(ready, timestamp)) return null
-        val samples = chartTail(session, timestamp).toList()
-        return HistorySnapshot.ChartInput(
-            ready.snapshot.chartBaseRows(session, timestamp, samples.firstOrNull()?.timestamp), samples
-        )
+        val samples = chartTail(summary, timestamp).toList()
+        val tailStart = samples.firstOrNull()?.timestamp
+        val (windowStart, windowEnd) = ready.snapshot.chartWindow(summary, timestamp, tailStart)
+        val baseRows = if (ready.snapshot.isIndexed) {
+            IntRange.EMPTY
+        } else {
+            ready.snapshot.chartBaseRows(summary, timestamp, tailStart)
+        }
+        return HistorySnapshot.ChartInput(baseRows, samples, windowStart, windowEnd)
     }
 
-    private fun chartTail(session: Session, timestamp: Long): Collection<HistorySample> {
-        if (session.usesUtcTime) {
+    private fun chartTail(summary: HistorySessionSummary, timestamp: Long): Collection<HistorySample> {
+        if (summary.usesUtcTime) {
             val snapshot = (states.value as State.Content).loaded.snapshot
-            return modernTail.filter { snapshot.isModernTailOf(it, session) }
+            return modernTail.filter { snapshot.isModernTailOf(it, summary) }
         }
-        val first = maxOf(session.ref.lastTimestamp + 1, timestamp - HISTORY_WINDOW_SECONDS)
-        val last = minOf(session.ref.lastTimestamp + session.chartPadding, timestamp)
+        val first = maxOf(summary.ref.lastTimestamp + 1, timestamp - HISTORY_WINDOW_SECONDS)
+        val last = minOf(summary.ref.lastTimestamp + summary.chartPadding, timestamp)
         return if (first <= last) tail.subMap(first, true, last, true).values else emptyList()
     }
 

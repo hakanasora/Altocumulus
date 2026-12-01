@@ -15,16 +15,30 @@ import kotlinx.coroutines.withContext
 
 internal data class HistoryDetailSource(
     val loaded: HistorySnapshotStore.Loaded,
-    val session: Session,
-    val input: HistorySnapshot.ChartInput
+    val summary: HistorySessionSummary,
+    val input: HistorySnapshot.ChartInput,
+    private val resolvedSession: Session? = null
 ) {
+    constructor(
+        loaded: HistorySnapshotStore.Loaded,
+        session: Session,
+        input: HistorySnapshot.ChartInput
+    ) : this(loaded, session.summary, input, session)
+
+    val session: Session
+        get() = resolvedSession ?: checkNotNull(loaded.snapshot.resolve(summary.ref)) {
+            "Session missing for ${summary.ref}"
+        }
+
     fun hasSameData(other: HistoryDetailSource): Boolean =
-        session.ref == other.session.ref &&
+        summary.ref == other.summary.ref &&
             input.tail == other.input.tail &&
             if (loaded === other.loaded) {
-                input.baseRows == other.input.baseRows
+                input.baseRows == other.input.baseRows &&
+                    input.windowStart == other.input.windowStart &&
+                    input.windowEnd == other.input.windowEnd
             } else {
-                loaded.snapshot.chartRows(input) == other.loaded.snapshot.chartRows(other.input)
+                loaded.snapshot.chartRows(input, summary) == other.loaded.snapshot.chartRows(other.input, other.summary)
             }
 }
 
@@ -49,12 +63,10 @@ internal object BatteryHistoryLoader {
     fun get(context: Context): HistorySnapshotStore {
         val appContext = context.applicationContext
         return store ?: HistorySnapshotStore(CoroutineScope(SupervisorJob() + Dispatchers.IO), ::GetTimeStamp) { now ->
-            val input = historyTrace("History SQLite") {
-                BatteryDataSQLHelper.get(appContext).readHistorySnapshotInput(now)
+            val snapshot = historyTrace("History SQLite") {
+                BatteryDataSQLHelper.get(appContext).readHistoryIndexedSnapshot(now)
             }
-            historyTrace("History sessions") {
-                HistoryData(HistorySnapshot.build(input.records, now, input.deletedSessions, legacyClock(now)))
-            }
+            HistoryData(snapshot)
         }.also { store = it }
     }
 }
@@ -62,9 +74,10 @@ internal object BatteryHistoryLoader {
 internal suspend fun HistorySnapshotStore.prepareOverview(
     ready: HistorySnapshotStore.Loaded, ref: SessionRef
 ): PreparedHistoryOverview? = try {
-    withContext(Dispatchers.Default) {
+    withContext(Dispatchers.IO) {
+        val summary = resolveSummary(ready, ref) ?: return@withContext null
+        val input = chartInput(ready, summary) ?: return@withContext null
         val session = resolve(ready, ref) ?: return@withContext null
-        val input = chartInput(ready, session) ?: return@withContext null
         val source = HistoryDetailSource(ready, session, input)
         PreparedHistoryOverview(source, source.loadChart { ensureActive() })
     }
