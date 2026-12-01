@@ -1,23 +1,35 @@
 # Gradle files
 .gradle/
+android/.gradle/
 build/
+android/build/
+android/app/build/
 
-# Local configuration file (sdk path, etc)
+# Local configuration
 local.properties
+android/local.properties
+
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
 
 # Log/OS Files
 *.log
 
-# Android Studio generated files and folders
+# Android Studio / IntelliJ
 release/
 captures/
 .externalNativeBuild/
 .cxx/
 .kotlin/
+android/.kotlin/
 *.apk
+*.aab
 output.json
-
-# IntelliJ
 *.iml
 .idea/
 misc.xml
@@ -27,9 +39,11 @@ render.experimental.xml
 # Keystore files
 *.jks
 *.keystore
+*.p12
 
-# Google Services (e.g. APIs or Firebase)
+# Google Services
 google-services.json
 
-# Android Profiling
+# Profiling & coverage
 *.hprof
+coverage/

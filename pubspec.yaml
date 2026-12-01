@@ -1,0 +1,31 @@
+name: altocumulus
+description: Altocumulus battery monitor and power consumption analyzer with Liquid Glass UI.
+publish_to: 'none'
+version: 2.0.0+200000
+
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+  flutter: '>=3.50.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  collection: ^1.19.1
+  intl: any
+  path_parsing: ^1.1.0
+  prism_ui:
+    path: ../prism_ui
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  pigeon: ^29.2.0
+
+flutter:
+  uses-material-design: false
+  assets:
+    - android/app/src/main/res/mipmap-xxxhdpi/icon_round.png
+    - android/app/src/main/res/mipmap-xxxhdpi/default_app_icon.webp

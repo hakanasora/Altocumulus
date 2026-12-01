@@ -203,6 +203,24 @@ object BatteryStatsProvider {
 
     fun isPreciseCurrent(): Boolean = getBoolean("preciseCurrent", true)
 
+    fun getUiLiquidGlassMode(): String =
+        sharedPreferences?.getString("uiLiquidGlassMode", null) ?: "ultra"
+
+    fun setUiLiquidGlassMode(mode: String) {
+        sharedPreferences?.edit {
+            putString("uiLiquidGlassMode", mode)
+        }
+    }
+
+    fun getUiThemeMode(): String =
+        sharedPreferences?.getString("uiThemeMode", null) ?: "system"
+
+    fun setUiThemeMode(mode: String) {
+        sharedPreferences?.edit {
+            putString("uiThemeMode", mode)
+        }
+    }
+
     fun getHistoryFilterSpec(): HistoryFilterSpec {
         val rawTier = sharedPreferences?.getString("historyFilterTier", null)
         val legacyEnabled = getBoolean("historyFilterShortZero", true)
