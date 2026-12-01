@@ -1,0 +1,102 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:prism_ui/prism_ui.dart';
+
+import '../bridge/altocumulus_repository.dart';
+import '../l10n/app_ui_localizations.dart';
+import '../views/home/home_shell.dart';
+import 'app_theme.dart';
+
+class AltocumulusApp extends StatefulWidget {
+  const AltocumulusApp({
+    super.key,
+    required this.repository,
+    this.themeController,
+    this.powerAnalysisBuilder,
+    this.chargingAnalysisBuilder,
+    this.currentAdjustBuilder,
+    this.historyBuilder,
+    this.settingsBuilder,
+  });
+
+  final AltocumulusRepository repository;
+  final AppThemeController? themeController;
+  final WidgetBuilder? powerAnalysisBuilder;
+  final WidgetBuilder? chargingAnalysisBuilder;
+  final WidgetBuilder? currentAdjustBuilder;
+  final WidgetBuilder? historyBuilder;
+  final WidgetBuilder? settingsBuilder;
+
+  @override
+  State<AltocumulusApp> createState() => _AltocumulusAppState();
+}
+
+class _AltocumulusAppState extends State<AltocumulusApp> {
+  late final AppThemeController _themeController;
+  late final bool _ownsThemeController;
+  late final ThemeData _lightTheme = buildAppTheme(Brightness.light);
+  late final ThemeData _darkTheme = buildAppTheme(Brightness.dark);
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsThemeController = widget.themeController == null;
+    _themeController = widget.themeController ?? AppThemeController();
+    unawaited(_syncTheme());
+  }
+
+  Future<void> _syncTheme() async {
+    try {
+      await _themeController.syncFromRepository(widget.repository);
+    } catch (_) {
+      // Keep default system/ultra theme when host bridge is unavailable in tests.
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_ownsThemeController) {
+      _themeController.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: _themeController,
+      builder: (context, _) => PrismApp(
+        title: 'Altocumulus',
+        theme: _lightTheme,
+        darkTheme: _darkTheme,
+        themeMode: _themeController.themeMode,
+        locale: const Locale('zh', 'CN'),
+        supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
+        localizationsDelegates: const [
+          AppUiLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
+        liquidGlass: _themeController.liquidGlassMode.quality,
+        builder: (context, child) {
+          final size = MediaQuery.sizeOf(context);
+          return ViewScope(
+            size: size,
+            isMobile: size.width < 600,
+            child: child!,
+          );
+        },
+        home: HomeShell(
+          repository: widget.repository,
+          themeController: _themeController,
+          powerAnalysisBuilder: widget.powerAnalysisBuilder,
+          chargingAnalysisBuilder: widget.chargingAnalysisBuilder,
+          currentAdjustBuilder: widget.currentAdjustBuilder,
+          historyBuilder: widget.historyBuilder,
+          settingsBuilder: widget.settingsBuilder,
+        ),
+      ),
+    );
+  }
+}
