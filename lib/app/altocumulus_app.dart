@@ -10,6 +10,8 @@ import '../views/analysis/charging_process_page.dart';
 import '../views/analysis/power_consumption_page.dart';
 import '../views/history/history_page.dart';
 import '../views/home/home_shell.dart';
+import '../views/settings/current_adjust_page.dart';
+import '../views/settings/settings_page.dart';
 import 'app_theme.dart';
 
 class AltocumulusApp extends StatefulWidget {
@@ -99,11 +101,18 @@ class _AltocumulusAppState extends State<AltocumulusApp> {
           chargingAnalysisBuilder:
               widget.chargingAnalysisBuilder ??
               (_) => ChargingProcessPage(repository: widget.repository),
-          currentAdjustBuilder: widget.currentAdjustBuilder,
+          currentAdjustBuilder:
+              widget.currentAdjustBuilder ??
+              (_) => CurrentAdjustPage(repository: widget.repository),
           historyBuilder:
               widget.historyBuilder ??
               (_) => HistoryPage(repository: widget.repository),
-          settingsBuilder: widget.settingsBuilder,
+          settingsBuilder:
+              widget.settingsBuilder ??
+              (_) => SettingsPage(
+                repository: widget.repository,
+                themeController: _themeController,
+              ),
         ),
       ),
     );

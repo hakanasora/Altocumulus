@@ -2,10 +2,6 @@ package altocumulus.battery.stats.utils
 
 import android.content.Context
 import android.os.Trace
-import altocumulus.battery.stats.widgets.AppDisplay
-import altocumulus.battery.stats.widgets.CurrentDeviceInfo
-import altocumulus.battery.stats.widgets.currentDeviceInfo
-import altocumulus.battery.stats.widgets.resolveAppDisplay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,18 +40,6 @@ internal data class HistoryDetailSource(
 
 internal data class PreparedHistoryOverview(val source: HistoryDetailSource, val chart: HistoryChart)
 
-internal data class PreparedHistoryAnalysis(
-    val input: HistorySnapshot.AnalysisInput,
-    val capacityMah: Int,
-    val report: HistoryAnalysis
-)
-
-internal sealed interface HistoryAnalysis {
-    data class Charging(val report: ChargingAnalysisReport, val device: CurrentDeviceInfo,
-        val continuous: Boolean) : HistoryAnalysis
-    data class Discharging(val report: PowerConsumptionReport, val apps: Map<String, AppDisplay>) : HistoryAnalysis
-}
-
 internal object BatteryHistoryLoader {
     private var store: HistorySnapshotStore? = null
 
@@ -89,37 +73,6 @@ internal suspend fun HistorySnapshotStore.prepareOverview(
 
 internal fun HistoryDetailSource.loadChart(checkActive: () -> Unit): HistoryChart =
     historyTrace("History curve") { loaded.snapshot.chart(session, input, checkActive) }
-
-internal fun prepareHistoryAnalysis(
-    context: Context,
-    input: HistorySnapshot.AnalysisInput,
-    previous: PreparedHistoryAnalysis?
-): PreparedHistoryAnalysis {
-    val device = currentDeviceInfo(context)
-    if (previous != null && input.hasSameData(previous.input)) {
-        when (val cached = previous.report) {
-            is HistoryAnalysis.Charging -> return PreparedHistoryAnalysis(input, device.capacityMah, cached.copy(device = device))
-            is HistoryAnalysis.Discharging -> if (device.capacityMah == previous.capacityMah) {
-                return previous.copy(input = input)
-            }
-        }
-    }
-    val analyzer = input.analyzer()
-    val session = input.session
-    val report = when (session.ref.kind) {
-        SessionKind.CHARGING -> {
-            val continuous = (1 until session.samples.size).all { index ->
-                session.samples[index].millisSince(session.samples[index - 1]) <= HISTORY_GAP_SECONDS * 1000
-            }
-            HistoryAnalysis.Charging(analyzer.analyzeCharging(), device, continuous)
-        }
-        SessionKind.DISCHARGING -> {
-            val report = analyzer.analyzePowerConsumption(device.capacityMah)
-            HistoryAnalysis.Discharging(report, report.appStats.keys.associateWith { resolveAppDisplay(context, it) })
-        }
-    }
-    return PreparedHistoryAnalysis(input, device.capacityMah, report)
-}
 
 internal inline fun <T> historyTrace(name: String, block: () -> T): T {
     Trace.beginSection(name)

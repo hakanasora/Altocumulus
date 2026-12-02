@@ -35,41 +35,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".SettingsActivity"
-            android:exported="false"
-            android:label="设置"
-            android:theme="@style/Theme.Cumulus" />
-
-        <activity
-            android:name=".PowerConsumptionAnalysisActivity"
-            android:exported="false"
-            android:label="耗电分析"
-            android:theme="@style/Theme.Cumulus" />
-
-        <activity
-            android:name=".ChargingProcessActivity"
-            android:exported="false"
-            android:label="充电分析"
-            android:theme="@style/Theme.Cumulus" />
-
-        <activity android:name=".HistoryActivity" android:exported="false"
-            android:label="历史记录" android:theme="@style/Theme.Cumulus" />
-        <activity android:name=".HistoryDetailActivity" android:exported="false"
-            android:label="记录详情" android:theme="@style/Theme.Cumulus" />
-
-        <activity
-            android:name=".AdditionalFunctionActivity"
-            android:exported="false"
-            android:label="附加功能"
-            android:theme="@style/Theme.Cumulus" />
-
-        <activity
-            android:name=".CurrentAdjustActivity"
-            android:exported="false"
-            android:label="电流调整"
-            android:theme="@style/Theme.Cumulus" />
-
         <service
             android:name=".BackgroundService"
             android:enabled="true"

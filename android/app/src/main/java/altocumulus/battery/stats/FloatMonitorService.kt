@@ -12,8 +12,6 @@ import android.view.Gravity
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.res.ResourcesCompat
 import altocumulus.battery.stats.objects.BatteryStatsProvider
 import altocumulus.battery.stats.objects.BatteryStatsRecorder
@@ -66,11 +64,11 @@ class FloatMonitorService : Service() {
             return
         }
         floatWindow = TextView(this)
-        floatWindow!!.setBackgroundColor(Color(0x88000000).toArgb())
+        floatWindow!!.setBackgroundColor(0x88000000.toInt())
         val penddingVal = (applicationContext.resources.displayMetrics.density * 5 + 0.5f).toInt()
         floatWindow!!.setPadding(penddingVal, penddingVal, penddingVal, penddingVal)
         floatWindow!!.text = ""
-        floatWindow!!.setTextColor(Color(0xFFFFFFFF).toArgb())
+        floatWindow!!.setTextColor(0xFFFFFFFF.toInt())
         floatWindow!!.textSize = 9f
         val typeface = ResourcesCompat.getFont(applicationContext, R.font.jetbrainsmono)
         floatWindow!!.typeface = typeface

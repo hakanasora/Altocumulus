@@ -1,10 +1,11 @@
 package altocumulus.battery.stats.utils
 
 import android.os.BatteryManager
-import altocumulus.battery.stats.widgets.DataPointList
-import altocumulus.battery.stats.widgets.DataPointMutableList
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+
+internal typealias DataPointList = List<Pair<Float, Float>>
+internal typealias DataPointMutableList = MutableList<Pair<Float, Float>>
 
 private const val MIN_CHARGING_SESSION_PERCENTAGE = 10
 private const val MAX_RECORD_GAP_SECONDS = 120L

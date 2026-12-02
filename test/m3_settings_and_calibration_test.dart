@@ -1,0 +1,245 @@
+import 'package:altocumulus/app/altocumulus_app.dart';
+import 'package:altocumulus/app/app_theme.dart';
+import 'package:altocumulus/bridge/altocumulus_repository.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:prism_ui/prism_ui.dart';
+
+class _M3FakeRepository extends AltocumulusRepository {
+  bool preciseCurrent = false;
+  bool floatMonitorRunning = false;
+  String savedGlass = 'ultra';
+  String savedTheme = 'system';
+  bool clearedHistory = false;
+  bool reverse = false;
+  bool unitUA = true;
+  bool dualBattery = false;
+  int autoAdjustCalls = 0;
+
+  @override
+  Stream<void> get historyUpdates => const Stream<void>.empty();
+
+  @override
+  Future<LiveBatterySnapshotDto> getLiveBatterySnapshot() async =>
+      LiveBatterySnapshotDto(
+        serviceCreated: true,
+        currentAdjusted: true,
+        preciseCurrent: preciseCurrent,
+        currentUnitUA: unitUA,
+        capacity: 82,
+        current: -500,
+        power: 2100,
+        temperature: 33,
+        batteryStatus: 3,
+      );
+
+  @override
+  Future<HomeSummaryDto> getHomeSummary({
+    required bool includeUsageReport,
+    required bool includeChargingSummary,
+    required bool include24hChartOnly,
+  }) async => HomeSummaryDto(
+    snapshot: await getLiveBatterySnapshot(),
+    usedPercentage: 18,
+    screenOnDuration: 3600,
+    remainingUsageTime: 18000,
+    percentageDataPoints: [
+      ChartPointDto(x: 0, y: 100),
+      ChartPointDto(x: 1, y: 82),
+    ],
+  );
+
+  @override
+  Future<AppSettingsDto> getSettings() async => AppSettingsDto(
+    preciseCurrent: preciseCurrent,
+    floatMonitorRunning: floatMonitorRunning,
+    accessibilityEnabled: true,
+    currentAdjusted: true,
+    liquidGlassMode: savedGlass,
+    themeMode: savedTheme,
+    versionName: '2.0.0',
+    versionCode: 200000,
+  );
+
+  @override
+  Future<void> setPreciseCurrent(bool enabled) async {
+    preciseCurrent = enabled;
+  }
+
+  @override
+  Future<void> setLiquidGlassMode(String mode) async {
+    savedGlass = mode;
+  }
+
+  @override
+  Future<void> setThemeMode(String mode) async {
+    savedTheme = mode;
+  }
+
+  @override
+  Future<bool> toggleFloatMonitor() async {
+    floatMonitorRunning = !floatMonitorRunning;
+    return floatMonitorRunning;
+  }
+
+  @override
+  Future<bool> deleteAllHistoryData() async {
+    clearedHistory = true;
+    return true;
+  }
+
+  CurrentCalibrationDto _calDto() => CurrentCalibrationDto(
+    batteryCurrent: unitUA ? -520 : -520000,
+    batteryStatus: 3,
+    currentReverse: reverse,
+    currentUnitUA: unitUA,
+    dualBattery: dualBattery,
+    currentAdjusted: true,
+  );
+
+  @override
+  Future<CurrentCalibrationDto> getCurrentCalibration({
+    required bool markAdjusted,
+  }) async => _calDto();
+
+  @override
+  Future<CurrentCalibrationDto> setCurrentReverse(bool value) async {
+    reverse = value;
+    return _calDto();
+  }
+
+  @override
+  Future<CurrentCalibrationDto> setCurrentUnitUA(bool value) async {
+    unitUA = value;
+    return _calDto();
+  }
+
+  @override
+  Future<CurrentCalibrationDto> setDualBattery(bool value) async {
+    dualBattery = value;
+    return _calDto();
+  }
+
+  @override
+  Future<CurrentCalibrationDto> autoAdjustCurrent() async {
+    autoAdjustCalls++;
+    return _calDto();
+  }
+
+  @override
+  Future<PowerConsumptionAnalysisDto> getPowerConsumptionAnalysis() =>
+      Future.error(UnimplementedError());
+
+  @override
+  Future<ChargingAnalysisDto> getChargingAnalysis() =>
+      Future.error(UnimplementedError());
+
+  @override
+  Future<HistoryPageResultDto> getHistoryPage({
+    required int offset,
+    required int limit,
+    required bool forceRefresh,
+  }) async => HistoryPageResultDto(
+    loadStatus: HistoryLoadStatusDto.ready,
+    refreshStatus: HistoryRefreshStatusDto.fresh,
+    filterTier: HistoryFilterTierDto.off,
+    hideWirelessCharging: false,
+    isFilteringActive: false,
+    totalCount: 0,
+    hiddenCount: 0,
+    hasMore: false,
+    items: const [],
+  );
+
+  @override
+  Future<void> setHistoryFilter({
+    required HistoryFilterTierDto tier,
+    required bool hideWirelessCharging,
+  }) async {}
+
+  @override
+  Future<bool> deleteHistorySessions(List<DeletedSessionKeyDto> keys) async =>
+      true;
+
+  @override
+  Future<HistoryDetailDto> getHistoryDetail({
+    required SessionRefDto ref,
+    required double plotWidthDp,
+    required bool forceRefresh,
+  }) => Future.error(UnimplementedError());
+
+  @override
+  Future<void> openAccessibilitySettings() async {}
+
+  @override
+  Future<void> openIgnoreBatteryOptimization() async {}
+
+  @override
+  Future<void> openBatteryUsageSettings() async {}
+
+  @override
+  Future<void> exitAppExcludeFromRecents() async {}
+
+  @override
+  Future<Map<String, String>> resolveAppIconPaths(
+    List<String> packageNames,
+  ) async => const {};
+}
+
+void main() {
+  testWidgets(
+    'Settings switches glass/theme modes, clears history via dialog, and navigates to CurrentAdjustPage',
+    (tester) async {
+      final repo = _M3FakeRepository();
+      final themeController = AppThemeController();
+      addTearDown(themeController.dispose);
+
+      await tester.pumpWidget(
+        AltocumulusApp(repository: repo, themeController: themeController),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('设置'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('液态玻璃档位'), findsOneWidget);
+
+      await tester.tap(find.text('标准'));
+      await tester.pumpAndSettle();
+      expect(repo.savedGlass, 'standard');
+      expect(themeController.liquidGlassMode, LiquidGlassMode.standard);
+
+      await tester.tap(find.text('深色'));
+      await tester.pumpAndSettle();
+      expect(repo.savedTheme, 'dark');
+      expect(themeController.themeMode, ThemeMode.dark);
+
+      final settingsScrollable = find.byType(Scrollable).last;
+      await tester.scrollUntilVisible(
+        find.text('v2.0.0 (200000)'),
+        200,
+        scrollable: settingsScrollable,
+      );
+      expect(find.text('v2.0.0 (200000)'), findsOneWidget);
+
+      await tester.tap(find.text('清除全部历史数据'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('清除'));
+      await tester.pumpAndSettle();
+      expect(repo.clearedHistory, isTrue);
+
+      await tester.scrollUntilVisible(
+        find.text('电流调整与校准'),
+        -200,
+        scrollable: settingsScrollable,
+      );
+      await tester.tap(find.text('电流调整与校准'));
+      await tester.pumpAndSettle();
+      expect(find.text('-520 mA'), findsOneWidget);
+
+      await tester.tap(find.text('自动校准电流参数'));
+      await tester.pumpAndSettle();
+      expect(repo.autoAdjustCalls, 1);
+    },
+  );
+}
