@@ -520,15 +520,18 @@ class _HistoryPageState extends State<HistoryPage>
     ];
   }
 
-  List<IconButtonData> _buildActions() {
-    final filterAction = IconButtonData(
+  List<IconButtonData> _buildActions() => [
+    IconButtonData(
       glyph: AppGlyphs.filter,
       tooltip: '筛选',
       onPressed: null,
       menuItems: _buildFilterMenuItems,
-    );
+    ),
+  ];
+
+  List<IconButtonData> _buildSelectionActions() {
     if (!_selectionActive) {
-      return [filterAction];
+      return const [];
     }
     final allSelected =
         _items.isNotEmpty &&
@@ -547,50 +550,65 @@ class _HistoryPageState extends State<HistoryPage>
         tooltip: allSelected ? '取消全选' : '全选',
         onPressed: _items.isEmpty ? null : _toggleSelectAll,
       ),
-      filterAction,
     ];
+  }
+
+  Widget _buildBarTitle(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AnimatedSize(
+          duration: context.motionDuration(commonDuration),
+          curve: Curves.easeOutCubic,
+          alignment: AlignmentDirectional.centerStart,
+          clipBehavior: Clip.none,
+          child: FadeScaleBox(
+            alignment: AlignmentDirectional.centerStart,
+            child: _selectionActive
+                ? Padding(
+                    key: const ValueKey('history-close-active'),
+                    padding: const EdgeInsetsDirectional.only(end: 12),
+                    child: ElasticPress(
+                      child: AppBarActionButton(
+                        data: IconButtonData(
+                          glyph: Glyphs.close,
+                          tooltip: '取消选择',
+                          onPressed: _exitSelection,
+                        ),
+                      ),
+                    ),
+                  )
+                : const SizedBox.shrink(key: ValueKey('history-close-empty')),
+          ),
+        ),
+        Flexible(
+          child: FadeThroughBox(
+            alignment: AlignmentDirectional.centerStart,
+            child: _selectionActive
+                ? FittedBox(
+                    key: const ValueKey('history-title-selecting'),
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text('已选择 ${_selectedKeys.length} 项'),
+                  )
+                : const Text('历史', key: ValueKey('history-title-idle')),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final horizontalInset = context.listInsets.margin;
-    final topPadding = context.contentTopPadding;
+    final topPadding = context.sectionsTopPadding;
     final bottomPadding = context.bottomInset + 20;
     final scaffold = AppScaffold(
-      title: _selectionActive
-          ? FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerStart,
-              child: Text('已选择 ${_selectedKeys.length} 项'),
-            )
-          : const Text('历史'),
+      title: _buildBarTitle(context),
       showBackButton: false,
       loading: _loadingNotifier,
-      headerMode: _selectionActive,
-      leading: _selectionActive || _selectionProgress.value > 0
-          ? ExcludeSemantics(
-              excluding: !_selectionActive,
-              child: IgnorePointer(
-                ignoring: !_selectionActive,
-                child: FadeTransition(
-                  opacity: _selectionProgress,
-                  child: SlideTransition(
-                    position: _selectionProgress.drive(
-                      Tween(begin: const Offset(-0.20, 0), end: Offset.zero),
-                    ),
-                    child: AppBarActionButton(
-                      data: IconButtonData(
-                        glyph: Glyphs.close,
-                        tooltip: '取消选择',
-                        onPressed: _exitSelection,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            )
-          : null,
       actions: _buildActions(),
+      selectionActions: _buildSelectionActions(),
       body: CustomScrollView(
         controller: _scrollController,
         slivers: [
@@ -721,38 +739,31 @@ class _HistoryPageState extends State<HistoryPage>
         (row) => _selectedKeys.containsKey(_rowId(row.key)),
       );
       children.add(
-        Padding(
-          padding: EdgeInsets.fromLTRB(4, g == 0 ? 0 : 14, 0, 6),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  group.dayLabel,
-                  style: AppTextStyle.subheadline
-                      .of(context, emphasized: true)
-                      .copyWith(color: colorScheme.primary),
-                ),
-              ),
-              ExcludeSemantics(
-                excluding: !_selectionActive,
-                child: IgnorePointer(
-                  ignoring: !_selectionActive,
-                  child: FadeTransition(
-                    opacity: _selectionProgress,
-                    child: TextButton(
-                      style: ButtonStyle.from(
-                        backgroundColor: colorScheme.surfaceContainerHigh,
-                        foregroundColor: colorScheme.onSurfaceVariant,
-                        shape: const StadiumBorder(),
-                      ),
-                      onPressed: () =>
-                          _toggleDaySelection(group.rows, !allDaySelected),
-                      child: Text(allDaySelected ? '取消全选' : '全选'),
+        ListHeader(
+          title: group.dayLabel,
+          atTop: g == 0,
+          padding: EdgeInsets.only(
+            top: g == 0 ? 0 : listHeaderPaddingOf(context).top,
+            bottom: listHeaderPaddingOf(context).bottom,
+            left: math.max(
+              0,
+              context.listInsets.leading - context.listInsets.margin,
+            ),
+          ),
+          trailing: FadeScaleBox(
+            child: _selectionActive
+                ? TextButton(
+                    key: ValueKey('day-select-${group.dayLabel}'),
+                    style: ButtonStyle.from(
+                      backgroundColor: colorScheme.surfaceContainerHigh,
+                      foregroundColor: colorScheme.onSurfaceVariant,
+                      shape: const StadiumBorder(),
                     ),
-                  ),
-                ),
-              ),
-            ],
+                    onPressed: () =>
+                        _toggleDaySelection(group.rows, !allDaySelected),
+                    child: Text(allDaySelected ? '取消全选' : '全选'),
+                  )
+                : const SizedBox.shrink(key: ValueKey('day-select-empty')),
           ),
         ),
       );
@@ -877,12 +888,11 @@ class _HistorySessionCard extends StatelessWidget {
     final colorScheme = context.colorScheme;
     final isWireless = row.chargeSource == ChargeSourceDto.wireless;
 
-    final secondaryStyle = AppTextStyle.caption1
-        .of(context)
-        .copyWith(color: colorScheme.onSurfaceVariant);
-    final start = AlignmentDirectional.centerStart.resolve(
-      Directionality.of(context),
-    );
+    final insets = context.listInsets;
+    final secondaryStyle = AppTextStyle.footnote.of(context).toLighter;
+    final direction = Directionality.of(context);
+    final start = AlignmentDirectional.centerStart.resolve(direction);
+    final sign = direction == TextDirection.rtl ? -1.0 : 1.0;
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -901,10 +911,10 @@ class _HistorySessionCard extends StatelessWidget {
               child: GestureDetector(
                 onLongPress: onLongPress,
                 child: Card(
-                  isSelected: selected,
+                  radius: AppCorner.xl,
                   onPressed: onTap,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: insets.leading,
                     vertical: 12,
                   ),
                   child: Row(
@@ -914,16 +924,13 @@ class _HistorySessionCard extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Wrap(
-                              spacing: 6,
+                              spacing: 8,
                               runSpacing: 4,
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 Text(
                                   row.title,
-                                  style: AppTextStyle.subheadline.of(
-                                    context,
-                                    emphasized: true,
-                                  ),
+                                  style: AppTextStyle.headline.of(context),
                                 ),
                                 HistoryLevelBadge(
                                   kind: row.ref.kind,
@@ -964,25 +971,27 @@ class _HistorySessionCard extends StatelessWidget {
                 excluding: !selectionActive,
                 child: IgnorePointer(
                   ignoring: !selectionActive,
-                  child: FadeTransition(
-                    opacity: selectionProgress,
-                    child: SlideTransition(
-                      position: selectionProgress.drive(
-                        Tween(begin: const Offset(0.28, 0), end: Offset.zero),
-                      ),
-                      textDirection: Directionality.of(context),
-                      child: ScaleTransition(
-                        scale: selectionProgress.drive(
-                          Tween(begin: 0.85, end: 1.0),
-                        ),
-                        child: SizedBox(
-                          width: slot,
-                          child: Checkbox(
-                            value: selected,
-                            isCircle: true,
-                            onChanged: (_) => onToggleSelect(),
+                  child: AnimatedBuilder(
+                    animation: selectionProgress,
+                    builder: (_, child) {
+                      final t = selectionProgress.value.clamp(0.0, 1.0);
+                      return Transform.translate(
+                        offset: Offset(sign * slot * (1 - t), 0),
+                        child: Opacity(
+                          opacity: t,
+                          child: Transform.scale(
+                            scale: 0.85 + 0.15 * t,
+                            child: child,
                           ),
                         ),
+                      );
+                    },
+                    child: SizedBox(
+                      width: slot,
+                      child: Checkbox(
+                        value: selected,
+                        isCircle: true,
+                        onChanged: (_) => onToggleSelect(),
                       ),
                     ),
                   ),

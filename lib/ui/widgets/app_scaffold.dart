@@ -12,7 +12,7 @@ class AppScaffold extends StatelessWidget {
     this.showBackButton = true,
     this.onBack,
     this.actions = const [],
-    this.headerMode,
+    this.selectionActions = const [],
     this.loading,
     this.headerListenable,
     this.headerBuilder,
@@ -31,7 +31,7 @@ class AppScaffold extends StatelessWidget {
   final bool showBackButton;
   final VoidCallback? onBack;
   final List<IconButtonData> actions;
-  final Object? headerMode;
+  final List<IconButtonData> selectionActions;
   final ValueListenable<bool>? loading;
   final Listenable? headerListenable;
   final WidgetBuilder? headerBuilder;
@@ -86,12 +86,13 @@ class AppScaffold extends StatelessWidget {
           final titleStyle = isCompact || hasBack
               ? AppTextStyle.headline
               : AppTextStyle.pageTitle;
-          final titleContent = _transition(
-            context,
-            title,
-            AlignmentDirectional.centerStart,
+          final baseActions = _buildPersistentActions();
+          final selectionSlot = _SelectionActionsSlot(
+            actions: selectionActions,
+            hasTrailingActions: actions.isNotEmpty,
           );
-          final actionsContent = _buildActions();
+          final trailingEdgeGap =
+              actions.isEmpty && selectionActions.isNotEmpty;
           return TonalButtonTheme(
             glass: useGlass,
             child: AppBar(
@@ -104,31 +105,26 @@ class AppScaffold extends StatelessWidget {
                           ? BarItemPresence(child: ElasticPress(child: button))
                           : ElasticPress(child: button),
                     ),
-              title: isPageActive
-                  ? BarItemPresence.title(child: titleContent)
-                  : titleContent,
+              title: isPageActive ? BarItemPresence.title(child: title) : title,
               titleSpacing: button == null ? null : 0,
               titleTextStyle: titleStyle.of(context),
               centerTitle: centerTitle,
-              actions: actionsContent.isEmpty
+              actions: actions.isEmpty && selectionActions.isEmpty
                   ? const []
                   : [
                       if (isPageActive)
-                        BarItemPresence(
-                          child: _transition(
-                            context,
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: actionsContent,
-                            ),
-                            AlignmentDirectional.centerEnd,
-                          ),
-                        )
+                        BarItemPresence(child: selectionSlot)
                       else
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: actionsContent,
-                        ),
+                        selectionSlot,
+                      for (final widget in baseActions)
+                        if (isPageActive &&
+                            widget is! SizedBox &&
+                            widget is! ActionEdgeGap)
+                          BarItemPresence(child: widget)
+                        else
+                          widget,
+                      if (trailingEdgeGap)
+                        const ActionEdgeGap(AppBarActionEdge.container),
                     ],
             ),
           );
@@ -138,7 +134,7 @@ class AppScaffold extends StatelessWidget {
     );
   }
 
-  List<Widget> _buildActions() {
+  List<Widget> _buildPersistentActions() {
     if (actions.isEmpty) return const [];
     final groupedCount = actions.length >= 2 ? 2 : 0;
     return genActions([
@@ -153,38 +149,53 @@ class AppScaffold extends StatelessWidget {
         ElasticPress(child: AppBarActionButton(data: item)),
     ], edge: AppBarActionEdge.container);
   }
+}
 
-  Widget _transition(
-    BuildContext context,
-    Widget child,
-    AlignmentGeometry alignment,
-  ) {
-    if (headerMode == null) return child;
-    return AnimatedSwitcher(
-      duration: context.motionDuration(const Duration(milliseconds: 220)),
-      switchInCurve: const Interval(0.30, 1, curve: Curves.easeOutCubic),
-      switchOutCurve: const Interval(0.70, 1, curve: Curves.easeInCubic),
-      layoutBuilder: (current, previous) => Stack(
-        alignment: alignment,
-        clipBehavior: Clip.none,
-        children: [
-          for (final widget in previous)
-            ExcludeFocus(
-              child: ExcludeSemantics(child: IgnorePointer(child: widget)),
-            ),
-          ?current,
-        ],
+class _SelectionActionsSlot extends StatelessWidget {
+  const _SelectionActionsSlot({
+    required this.actions,
+    required this.hasTrailingActions,
+  });
+
+  final List<IconButtonData> actions;
+  final bool hasTrailingActions;
+
+  @override
+  Widget build(BuildContext context) {
+    final groupedCount = actions.length >= 2 ? 2 : 0;
+    final hasActions = actions.isNotEmpty;
+    return AnimatedSize(
+      duration: context.motionDuration(commonDuration),
+      curve: Curves.easeOutCubic,
+      alignment: AlignmentDirectional.centerEnd,
+      clipBehavior: Clip.none,
+      child: FadeScaleBox(
+        alignment: AlignmentDirectional.centerEnd,
+        child: hasActions
+            ? Padding(
+                key: const ValueKey('selection-actions-active'),
+                padding: EdgeInsetsDirectional.only(
+                  end: hasTrailingActions ? barButtonGap : 0,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (groupedCount != 0)
+                      TonalButtonGroup(
+                        children: [
+                          for (final item in actions.take(groupedCount))
+                            AppBarActionButton(data: item),
+                        ],
+                      ),
+                    for (final item in actions.skip(groupedCount)) ...[
+                      if (groupedCount != 0) const SizedBox(width: barButtonGap),
+                      ElasticPress(child: AppBarActionButton(data: item)),
+                    ],
+                  ],
+                ),
+              )
+            : const SizedBox.shrink(key: ValueKey('selection-actions-empty')),
       ),
-      transitionBuilder: (child, animation) => FadeTransition(
-        opacity: animation,
-        child: SlideTransition(
-          position: animation.drive(
-            Tween(begin: const Offset(0, -0.15), end: Offset.zero),
-          ),
-          child: child,
-        ),
-      ),
-      child: KeyedSubtree(key: ValueKey(headerMode), child: child),
     );
   }
 }

@@ -1,7 +1,7 @@
 name: altocumulus
 description: Altocumulus battery monitor and power consumption analyzer with Liquid Glass UI.
 publish_to: 'none'
-version: 2.0.1+200001
+version: 2.0.2+200002
 
 environment:
   sdk: '>=3.10.0 <4.0.0'

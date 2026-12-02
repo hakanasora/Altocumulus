@@ -372,6 +372,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('示例浏览器'), findsOneWidget);
 
+      final appRow = tester.widget<prism.DecorationListItem>(
+        find.ancestor(
+          of: find.text('示例浏览器'),
+          matching: find.byType(prism.DecorationListItem),
+        ),
+      );
+      expect(appRow.leading, isNotNull);
+      final appIconClip = tester.widget<ClipRSuperellipse>(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('示例浏览器'),
+            matching: find.byType(prism.DecorationListItem),
+          ),
+          matching: find.byType(ClipRSuperellipse),
+        ),
+      );
+      expect(appIconClip.borderRadius, prism.AppRadius.all(prism.AppCorner.fit(40)));
+
       await tester.tap(find.text('示例浏览器'));
       await tester.pumpAndSettle();
       expect(find.byType(MultiLineChart), findsOneWidget);
@@ -421,6 +439,8 @@ void main() {
       expect(repo.lastPlotWidthDp, isNotNull);
       expect(repo.lastPlotWidthDp!, greaterThan(200));
       expect(find.byType(HistoryBatteryChart), findsOneWidget);
+      final detailHeadline = tester.widget<Text>(find.text('放电记录详情'));
+      expect(detailHeadline.style?.fontSize, prism.AppTextStyle.title1.size);
 
       await tester.scrollUntilVisible(
         find.textContaining('统计截止 2026-12-01 12:00'),
@@ -466,6 +486,12 @@ void main() {
 
     final bar = find.byType(prism.AppBar);
     final filter = find.byTooltip('筛选');
+    final filterRenderBefore = tester.renderObject(filter);
+    final barTitleFinder = find.descendant(
+      of: bar,
+      matching: find.text('历史'),
+    );
+    final historyTitleBefore = tester.getRect(barTitleFinder);
     expect(find.byType(prism.FloatingHeader), findsOneWidget);
     expect(tester.getSize(bar).height, 72);
     final filterRect = tester.getRect(filter);
@@ -488,6 +514,14 @@ void main() {
     expect(during.width, inExclusiveRange(before.width - 36, before.width));
     expect(during.left, closeTo(before.left, 0.01));
     await tester.pumpAndSettle();
+    expect(identical(tester.renderObject(filter), filterRenderBefore), isTrue);
+    expect(
+      find.ancestor(
+        of: find.text('全选'),
+        matching: find.byType(prism.ListHeader),
+      ),
+      findsOneWidget,
+    );
     final group = tester.widget<prism.TonalButtonGroup>(
       find.byType(prism.TonalButtonGroup),
     );
@@ -505,6 +539,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 80));
     expect(tester.getRect(card).width, lessThan(before.width));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(barTitleFinder).left,
+      closeTo(historyTitleBefore.left, 0.01),
+    );
+    expect(identical(tester.renderObject(filter), filterRenderBefore), isTrue);
     await tester.longPress(rowTitle);
     await tester.pumpAndSettle();
     expect(find.text('已选择 1 项'), findsOneWidget);
@@ -526,6 +566,24 @@ void main() {
       await tester.tap(find.text('耗电分析'));
       await tester.pumpAndSettle();
       expect(find.text('示例浏览器'), findsOneWidget);
+
+      final appRow = tester.widget<prism.DecorationListItem>(
+        find.ancestor(
+          of: find.text('示例浏览器'),
+          matching: find.byType(prism.DecorationListItem),
+        ),
+      );
+      expect(appRow.leading, isNotNull);
+      final appIconClip = tester.widget<ClipRSuperellipse>(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('示例浏览器'),
+            matching: find.byType(prism.DecorationListItem),
+          ),
+          matching: find.byType(ClipRSuperellipse),
+        ),
+      );
+      expect(appIconClip.borderRadius, prism.AppRadius.all(prism.AppCorner.fit(40)));
       expect(find.byTooltip('筛选'), findsNothing);
 
       await tester.tap(find.byTooltip('返回'));

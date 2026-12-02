@@ -393,12 +393,8 @@ class _DetailSummaryCard extends StatelessWidget {
               maxLines: 1,
               softWrap: false,
               style: AppTextStyle.title1
-                  .of(context)
-                  .copyWith(
-                    fontSize: 40,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
-                  ),
+                  .of(context, emphasized: true)
+                  .copyWith(color: colorScheme.onSurface),
             ),
           ),
           const SizedBox(height: 6),

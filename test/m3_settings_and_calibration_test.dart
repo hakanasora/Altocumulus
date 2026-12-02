@@ -203,6 +203,16 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('液态玻璃档位'), findsOneWidget);
+      expect(find.widgetWithText(ListFooter, '开启后以 mA / mW 展示实时采样值'), findsOneWidget);
+      expect(find.text('已校准'), findsNothing);
+      expect(find.text('运行中'), findsNothing);
+      expect(find.text('打开'), findsNothing);
+      expect(find.text('前往'), findsNothing);
+      expect(find.text('适配不同设备的充放电电流正负号、单位及双电芯倍率'), findsNothing);
+      expect(find.text('在屏幕上叠加显示实时功耗、电流与温度'), findsNothing);
+      expect(find.text('打开 Android 系统原生耗电详情页面'), findsNothing);
+      expect(find.text('减少系统后台冻结导致的历史记录中断'), findsNothing);
+      expect(find.text('清空本地电池采样数据库，保留校准设置'), findsNothing);
 
       expect(find.text('标准'), findsNothing);
       await tester.tap(find.text('液态玻璃档位'));
@@ -230,6 +240,12 @@ void main() {
 
       await tester.ensureVisible(find.text('清除全部历史数据'));
       await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(ListFooter, '用于采集应用切换与充放电历史记录'),
+        findsOneWidget,
+      );
+      final clearTitle = tester.widget<Text>(find.text('清除全部历史数据'));
+      expect(clearTitle.style?.fontWeight, FontWeight.w400);
       await tester.tap(find.text('清除全部历史数据'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('清除'));

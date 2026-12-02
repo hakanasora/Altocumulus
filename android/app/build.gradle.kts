@@ -23,8 +23,8 @@ android {
         applicationId = "altocumulus.battery.stats"
         minSdk = flutter.minSdkVersion
         targetSdk = 37
-        versionCode = 200001
-        versionName = "2.0.1"
+        versionCode = 200002
+        versionName = "2.0.2"
 
         vectorDrawables {
             useSupportLibrary = true

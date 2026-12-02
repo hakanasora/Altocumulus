@@ -234,6 +234,16 @@ class _SettingsPageState extends State<SettingsPage>
 
   List<Widget> _buildItems(BuildContext context) {
     final colorScheme = context.colorScheme;
+    final insets = context.listInsets;
+    final chevronPadding = EdgeInsetsDirectional.only(
+      start: insets.leading,
+      end: insets.trailing - 6.0,
+    );
+    final iconColor = colorScheme.onSurfaceVariant;
+    final chevron = GlyphIcon(
+      Glyphs.chevronForward,
+      color: colorScheme.onSurfaceVariant,
+    );
     final settings = _settings;
 
     if (_errorMessage != null && settings == null) {
@@ -274,7 +284,7 @@ class _SettingsPageState extends State<SettingsPage>
           atTop: _statusNotice == null,
           items: [
             _OptionListItem<LiquidGlassMode>(
-              leading: const GlyphIcon(AppGlyphs.glassLayer),
+              leading: GlyphIcon(AppGlyphs.glassLayer, color: iconColor),
               title: '液态玻璃档位',
               options: LiquidGlassMode.values,
               value: widget.themeController.liquidGlassMode,
@@ -285,7 +295,7 @@ class _SettingsPageState extends State<SettingsPage>
               ),
             ),
             _OptionListItem<ThemeMode>(
-              leading: const GlyphIcon(AppGlyphs.appearance),
+              leading: GlyphIcon(AppGlyphs.appearance, color: iconColor),
               title: '外观模式',
               options: ThemeMode.values,
               value: widget.themeController.themeMode,
@@ -298,15 +308,11 @@ class _SettingsPageState extends State<SettingsPage>
       ),
       generateSection(
         title: '电流与测量',
+        footer: '开启后以 mA / mW 展示实时采样值',
         items: [
           DecorationListItem(
-            leading: GlyphIcon(
-              AppGlyphs.bolt,
-              size: 20,
-              color: AppSemanticColors.accentBlue(colorScheme),
-            ),
+            leading: GlyphIcon(AppGlyphs.bolt, color: iconColor),
             title: const Text('精准电流显示'),
-            subtitle: const Text('开启后以 mA / mW 展示实时采样值'),
             trailing: Switch(
               value: settings.preciseCurrent,
               semanticLabel: '精准电流显示',
@@ -315,17 +321,10 @@ class _SettingsPageState extends State<SettingsPage>
           ),
           DecorationListItem(
             onPressed: () => unawaited(_openCurrentAdjust()),
-            leading: GlyphIcon(
-              AppGlyphs.tune,
-              size: 20,
-              color: AppSemanticColors.accentBlue(colorScheme),
-            ),
+            contentPadding: chevronPadding,
+            leading: GlyphIcon(AppGlyphs.tune, color: iconColor),
             title: const Text('电流调整与校准'),
-            subtitle: const Text('适配不同设备的充放电电流正负号、单位及双电芯倍率'),
-            trailing: _StatusBadge(
-              label: settings.currentAdjusted ? '已校准' : '待校准',
-              highlighted: settings.currentAdjusted,
-            ),
+            trailing: chevron,
           ),
         ],
       ),
@@ -333,13 +332,8 @@ class _SettingsPageState extends State<SettingsPage>
         title: '附加功能',
         items: [
           DecorationListItem(
-            leading: GlyphIcon(
-              AppGlyphs.monitor,
-              size: 20,
-              color: AppSemanticColors.accentBlue(colorScheme),
-            ),
+            leading: GlyphIcon(AppGlyphs.monitor, color: iconColor),
             title: const Text('实时悬浮窗监视器'),
-            subtitle: const Text('在屏幕上叠加显示实时功耗、电流与温度'),
             trailing: Switch(
               value: settings.floatMonitorRunning,
               semanticLabel: '实时悬浮窗监视器',
@@ -349,86 +343,51 @@ class _SettingsPageState extends State<SettingsPage>
           DecorationListItem(
             onPressed: () =>
                 unawaited(widget.repository.openBatteryUsageSettings()),
-            leading: GlyphIcon(
-              AppGlyphs.consumption,
-              size: 20,
-              color: AppSemanticColors.cellularGreen(colorScheme),
-            ),
+            contentPadding: chevronPadding,
+            leading: GlyphIcon(AppGlyphs.consumption, color: iconColor),
             title: const Text('系统电池使用状况'),
-            subtitle: const Text('打开 Android 系统原生耗电详情页面'),
-            trailing: Text(
-              '打开',
-              style: AppTextStyle.caption1
-                  .of(context, emphasized: true)
-                  .copyWith(color: AppSemanticColors.accentBlue(colorScheme)),
-            ),
+            trailing: chevron,
           ),
         ],
       ),
       generateSection(
         title: '后台与权限',
+        footer: '用于采集应用切换与充放电历史记录',
         items: [
           DecorationListItem(
             onPressed: () =>
                 unawaited(widget.repository.openAccessibilitySettings()),
-            leading: GlyphIcon(
-              AppGlyphs.shield,
-              size: 20,
-              color: settings.accessibilityEnabled
-                  ? AppSemanticColors.cellularGreen(colorScheme)
-                  : colorScheme.error,
-            ),
+            contentPadding: chevronPadding,
+            leading: GlyphIcon(AppGlyphs.shield, color: iconColor),
             title: const Text('无障碍后台记录服务'),
-            subtitle: const Text('用于采集应用切换与充放电历史记录'),
-            trailing: _StatusBadge(
-              label: settings.accessibilityEnabled ? '运行中' : '未开启',
-              highlighted: settings.accessibilityEnabled,
-              isWarning: !settings.accessibilityEnabled,
-            ),
+            trailing: chevron,
           ),
           DecorationListItem(
             onPressed: () =>
                 unawaited(widget.repository.openIgnoreBatteryOptimization()),
-            leading: GlyphIcon(
-              AppGlyphs.batteryOptimize,
-              size: 20,
-              color: AppSemanticColors.accentBlue(colorScheme),
-            ),
+            contentPadding: chevronPadding,
+            leading: GlyphIcon(AppGlyphs.batteryOptimize, color: iconColor),
             title: const Text('忽略电池优化'),
-            subtitle: const Text('减少系统后台冻结导致的历史记录中断'),
-            trailing: Text(
-              '前往',
-              style: AppTextStyle.caption1
-                  .of(context, emphasized: true)
-                  .copyWith(color: AppSemanticColors.accentBlue(colorScheme)),
-            ),
+            trailing: chevron,
           ),
         ],
       ),
       generateSection(
         title: '数据管理与关于',
+        last: true,
         items: [
           DecorationListItem(
             onPressed: () => unawaited(_confirmClearHistory()),
-            leading: GlyphIcon(
-              AppGlyphs.trash,
-              size: 20,
-              color: colorScheme.error,
-            ),
+            leading: GlyphIcon(AppGlyphs.trash, color: colorScheme.error),
             title: Text(
               '清除全部历史数据',
               style: AppTextStyle.body
-                  .of(context, emphasized: true)
+                  .of(context)
                   .copyWith(color: colorScheme.error),
             ),
-            subtitle: const Text('清空本地电池采样数据库，保留校准设置'),
           ),
           DecorationListItem(
-            leading: GlyphIcon(
-              AppGlyphs.info,
-              size: 20,
-              color: colorScheme.onSurfaceVariant,
-            ),
+            leading: GlyphIcon(AppGlyphs.info, color: iconColor),
             title: const Text('版本信息'),
             trailing: Text(
               'v${settings.versionName} (${settings.versionCode})',
@@ -515,49 +474,6 @@ class _OptionListItem<T> extends StatelessWidget {
                 onPressed: () => onChanged(option),
               ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _StatusBadge extends StatelessWidget {
-  const _StatusBadge({
-    required this.label,
-    required this.highlighted,
-    this.isWarning = false,
-  });
-
-  final String label;
-  final bool highlighted;
-  final bool isWarning;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
-    final bg = isWarning
-        ? colorScheme.errorContainer
-        : (highlighted
-              ? AppSemanticColors.chargingBadgeBg(colorScheme)
-              : colorScheme.surfaceContainerHighest);
-    final fg = isWarning
-        ? colorScheme.onErrorContainer
-        : (highlighted
-              ? AppSemanticColors.chargingBadgeFg(colorScheme)
-              : colorScheme.onSurfaceVariant);
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-        child: Text(
-          label,
-          style: AppTextStyle.caption1
-              .of(context, emphasized: true)
-              .copyWith(color: fg),
         ),
       ),
     );

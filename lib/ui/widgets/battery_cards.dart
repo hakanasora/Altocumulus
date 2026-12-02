@@ -173,7 +173,7 @@ class BatteryHealthCard extends StatelessWidget {
               if (healthPercent != null)
                 Text(
                   '$healthPercent%',
-                  style: AppTextStyle.headline
+                  style: AppTextStyle.subheadline
                       .of(context, emphasized: true)
                       .copyWith(
                         color: AppSemanticColors.accentBlue(colorScheme),
@@ -190,7 +190,7 @@ class BatteryHealthCard extends StatelessWidget {
                   .copyWith(color: colorScheme.onSurfaceVariant),
             ),
           ],
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           _HealthMetricRow(
             label: '估计电池容量',
             value: estimatingMah > 0 ? '$estimatingMah mAh' : '样本不足',
@@ -224,21 +224,24 @@ class _HealthMetricRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         children: [
           Text(
             label,
-            style: AppTextStyle.body
+            style: AppTextStyle.footnote
                 .of(context)
                 .copyWith(color: colorScheme.onSurfaceVariant),
           ),
           const Spacer(),
           Text(
             value,
-            style: AppTextStyle.body
+            style: AppTextStyle.subheadline
                 .of(context, emphasized: true)
-                .copyWith(color: colorScheme.onSurface),
+                .copyWith(
+                  color: colorScheme.onSurface,
+                  fontWeight: FontWeight.w500,
+                ),
           ),
         ],
       ),
@@ -317,32 +320,29 @@ class _AppUsageTileState extends State<AppUsageTile> {
       expanded: _expanded,
       child: DecorationListItem(
         onPressed: () => setState(() => _expanded = !_expanded),
+        alignment: ListRowAlignment.top,
+        horizontalTitleGap: 12,
         minVerticalPadding: 12,
+        leading: _AppIconBox(iconPath: iconPath),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                _AppIconBox(iconPath: iconPath),
-                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         entry.displayName,
-                        style: AppTextStyle.subheadline
-                            .of(context, emphasized: true)
-                            .copyWith(color: colorScheme.onSurface),
+                        style: AppTextStyle.headline.of(context),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 3),
                       Text(
                         '使用时间: ${formatDuration(report.duration)}',
-                        style: AppTextStyle.caption1
-                            .of(context)
-                            .copyWith(color: colorScheme.onSurfaceVariant),
+                        style: AppTextStyle.footnote.of(context).toLighter,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -363,9 +363,7 @@ class _AppUsageTileState extends State<AppUsageTile> {
                     ),
                     Text(
                       '${report.averagePower}mW · ${report.averageTemperature}°C',
-                      style: AppTextStyle.caption1
-                          .of(context)
-                          .copyWith(color: colorScheme.onSurfaceVariant),
+                      style: AppTextStyle.footnote.of(context).toLighter,
                     ),
                   ],
                 ),
@@ -424,6 +422,7 @@ class _AppIconBox extends StatelessWidget {
 
   final String? iconPath;
 
+  static const double _size = 40;
   static const _fallbackAsset =
       'android/app/src/main/res/mipmap-xxxhdpi/default_app_icon.webp';
 
@@ -434,29 +433,29 @@ class _AppIconBox extends StatelessWidget {
         iconPath != null &&
         iconPath!.isNotEmpty &&
         File(iconPath!).existsSync();
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(AppCorner.md),
+    return ClipRSuperellipse(
+      borderRadius: AppRadius.all(AppCorner.fit(_size)),
       child: Container(
-        width: 40,
-        height: 40,
+        width: _size,
+        height: _size,
         color: colorScheme.surfaceContainerHighest,
         child: hasFile
             ? Image.file(
                 File(iconPath!),
-                width: 40,
-                height: 40,
+                width: _size,
+                height: _size,
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => Image.asset(
                   _fallbackAsset,
-                  width: 40,
-                  height: 40,
+                  width: _size,
+                  height: _size,
                   fit: BoxFit.cover,
                 ),
               )
             : Image.asset(
                 _fallbackAsset,
-                width: 40,
-                height: 40,
+                width: _size,
+                height: _size,
                 fit: BoxFit.cover,
               ),
       ),
