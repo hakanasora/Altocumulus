@@ -7,7 +7,7 @@ import kotlin.math.roundToLong
 internal typealias DataPointList = List<Pair<Float, Float>>
 internal typealias DataPointMutableList = MutableList<Pair<Float, Float>>
 
-private const val MIN_CHARGING_SESSION_PERCENTAGE = 10
+internal const val MIN_CHARGING_SESSION_PERCENTAGE = 10
 private const val MAX_RECORD_GAP_SECONDS = 120L
 private const val EXPECTED_SCREEN_ON_RECORD_INTERVAL_SECONDS = 2L
 private const val MAX_CONTINUOUS_SCREEN_ON_GAP_SECONDS = 5L
@@ -27,6 +27,12 @@ internal fun batterySessionKindFor(batteryStatus: Int): SessionKind =
 internal fun BatteryStatsItem.isActiveChargingSample(): Boolean =
     batteryPercentage in 0..100 && batterySessionKindFor(batteryStatus) == SessionKind.CHARGING &&
         powerConnected != 0 && powerEvent != 2
+
+internal fun BatteryStatsItem.isChargingSample(): Boolean =
+    batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING && isActiveChargingSample()
+
+internal fun BatteryStatsItem.isInContinuousRunWith(next: BatteryStatsItem): Boolean =
+    captureId == next.captureId && next.millisSince(this) in 0L..(HISTORY_GAP_SECONDS * 1000)
 
 data class ActiveChargingSummary(
     val chargedPercentage: Int,
@@ -73,8 +79,7 @@ internal class StreamingHealthScanner {
         get() = startItem?.sampleId
 
     fun accept(record: BatteryStatsItem): IndexedHealthSegment? {
-        val eligible = record.batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING &&
-            record.batteryPercentage in 0..100
+        val eligible = record.isChargingSample()
         val previous = lastItem
         if (previous == null) {
             if (eligible) startRun(record)
@@ -257,7 +262,7 @@ class BatteryStatsRecordAnalysis private constructor(
         var endPos = records.lastIndex
         while (endPos >= 0) {
             while (endPos >= 0 &&
-                records[endPos].batteryStatus != BatteryManager.BATTERY_STATUS_CHARGING
+                !records[endPos].isChargingSample()
             ) {
                 endPos--
             }
@@ -265,12 +270,13 @@ class BatteryStatsRecordAnalysis private constructor(
                 break
             }
             var beginPos = endPos
-            while (beginPos >= 0 &&
-                records[beginPos].batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING
+            while (beginPos > 0 &&
+                records[beginPos - 1].isChargingSample() &&
+                records[beginPos - 1].isInContinuousRunWith(records[beginPos])
             ) {
                 beginPos--
             }
-            val chargingSession = records.subList(beginPos + 1, endPos + 1)
+            val chargingSession = records.subList(beginPos, endPos + 1)
             if (fallbackRecords.isEmpty()) {
                 fallbackRecords = chargingSession
             }
@@ -279,7 +285,7 @@ class BatteryStatsRecordAnalysis private constructor(
             if (chargedPercentage >= MIN_CHARGING_SESSION_PERCENTAGE) {
                 return chargingSession
             }
-            endPos = beginPos
+            endPos = beginPos - 1
         }
         return fallbackRecords
     }
@@ -415,11 +421,7 @@ class BatteryStatsRecordAnalysis private constructor(
         var start = records.lastIndex
         while (start > 0) {
             val prev = records[start - 1]
-            if (!prev.isActiveChargingSample() || prev.captureId != records[start].captureId) {
-                break
-            }
-            val interval = records[start].millisSince(prev)
-            if (interval !in 0L..(HISTORY_GAP_SECONDS * 1000)) {
+            if (!prev.isActiveChargingSample() || !prev.isInContinuousRunWith(records[start])) {
                 break
             }
             start--
@@ -432,18 +434,11 @@ class BatteryStatsRecordAnalysis private constructor(
         if (tail.isEmpty()) {
             return null
         }
-        var powerSum = 0L
-        var positivePowerCount = 0
-        for (item in tail) {
-            if (item.batteryPower > 0) {
-                powerSum += item.batteryPower
-                positivePowerCount++
-            }
-        }
+        val measurements = measureCharging(tail)
         return ActiveChargingSummary(
             chargedPercentage = (tail.last().batteryPercentage - tail.first().batteryPercentage).coerceAtLeast(0),
-            duration = tail.last().secondsSince(tail.first()).coerceAtLeast(0L),
-            averagePower = if (positivePowerCount > 0) (powerSum / positivePowerCount).toInt() else 0
+            duration = measurements.durationMs / 1000,
+            averagePower = measurements.averagePower
         )
     }
 
@@ -511,7 +506,9 @@ class BatteryStatsRecordAnalysis private constructor(
     private fun getIntervalDuration(
         currentRecord: BatteryStatsItem,
         nextRecord: BatteryStatsItem
-    ): Long = healthIntervalDuration(currentRecord, nextRecord)
+    ): Long = if (currentRecord.isInContinuousRunWith(nextRecord)) {
+        nextRecord.secondsSince(currentRecord)
+    } else 0L
 
     private fun calculateScreenPowerStats(
         batteryEnergyCapacityMwh: Double = 0.0
@@ -524,7 +521,7 @@ class BatteryStatsRecordAnalysis private constructor(
             val currentRecord = selectedDischargingRecords[i]
             val nextRecord = selectedDischargingRecords[i + 1]
             val intervalDuration = getIntervalDuration(currentRecord, nextRecord)
-            if (intervalDuration <= 0L || (historical && intervalDuration > HISTORY_GAP_SECONDS)) {
+            if (intervalDuration <= 0L) {
                 continue
             }
 
@@ -639,6 +636,37 @@ class BatteryStatsRecordAnalysis private constructor(
         return appStats
     }
 
+    private data class ChargingMeasurements(val durationMs: Long, val averagePower: Int)
+
+    private fun measureCharging(
+        samples: List<BatteryStatsItem>,
+        endpoint: BatteryStatsItem? = null,
+        onSample: ((BatteryStatsItem, Long) -> Unit)? = null
+    ): ChargingMeasurements {
+        var observedDuration = 0L
+        var observedPowerDuration = 0L
+        var weightedPower = 0.0
+        for ((index, sample) in samples.withIndex()) {
+            onSample?.invoke(sample, observedDuration)
+            val next = samples.getOrNull(index + 1) ?: endpoint ?: continue
+            if (!sample.isInContinuousRunWith(next)) continue
+            val interval = next.millisSince(sample)
+            observedDuration += interval
+            if (next !== endpoint && (sample.isChargingSample() || next.isChargingSample())) {
+                val power = sample.batteryPower.coerceAtLeast(0).toDouble()
+                val nextPower = next.batteryPower.coerceAtLeast(0)
+                weightedPower += (power + nextPower) / 2 * interval
+                observedPowerDuration += interval
+            }
+        }
+        val averagePower = if (observedPowerDuration > 0) {
+            (weightedPower / observedPowerDuration).toInt()
+        } else {
+            samples.singleOrNull()?.batteryPower?.coerceAtLeast(0) ?: 0
+        }
+        return ChargingMeasurements(observedDuration, averagePower)
+    }
+
     private fun calculateChargingStats(): BatteryStatsReport {
         val samples = selectedChargingRecords
         if (samples.size <= 10) return BatteryStatsReport()
@@ -648,33 +676,19 @@ class BatteryStatsRecordAnalysis private constructor(
         val levels: DataPointMutableList = mutableListOf()
         val powers: DataPointMutableList = mutableListOf()
         val temperatures: DataPointMutableList = mutableListOf()
-        var observedDuration = 0L
-        var observedPowerDuration = 0L
-        var weightedPower = 0.0
-
-        for ((index, sample) in samples.withIndex()) {
+        val measurements = measureCharging(samples, chargingEndpoint) { sample, observedDuration ->
             val power = sample.batteryPower.coerceAtLeast(0)
             val plottedTime = if (historical) observedDuration else sample.millisSince(first)
             levels.add(plottedTime / 1000f to sample.batteryPercentage.toFloat())
             powers.add(plottedTime / 1000f to power / 1000f)
             temperatures.add(plottedTime / 1000f to sample.batteryTemperature.toFloat())
 
-            val next = samples.getOrNull(index + 1) ?: chargingEndpoint ?: continue
-            val interval = next.millisSince(sample)
-            if (interval !in 1..(HISTORY_GAP_SECONDS * 1000)) continue
-            observedDuration += interval
-            if (next !== chargingEndpoint) {
-                val nextPower = next.batteryPower.coerceAtLeast(0)
-                weightedPower += (power.toDouble() + nextPower) / 2 * interval
-                observedPowerDuration += interval
-            }
         }
-        val duration = if (historical) observedDuration else last.millisSince(first)
-        if (chargingEndpoint != null) levels.add(duration / 1000f to last.batteryPercentage.toFloat())
+        if (chargingEndpoint != null) levels.add(measurements.durationMs / 1000f to last.batteryPercentage.toFloat())
         return BatteryStatsReport(
-            duration = (duration / 1000).coerceAtLeast(0),
+            duration = measurements.durationMs / 1000,
             percentageDifference = last.batteryPercentage - first.batteryPercentage,
-            averagePower = if (observedPowerDuration > 0) (weightedPower / observedPowerDuration).toInt() else 0,
+            averagePower = measurements.averagePower,
             maxPower = samples.maxOf { it.batteryPower.coerceAtLeast(0) },
             averageTemperature = samples.map { it.batteryTemperature }.average().toInt(),
             maxTemperature = samples.maxOf { it.batteryTemperature },

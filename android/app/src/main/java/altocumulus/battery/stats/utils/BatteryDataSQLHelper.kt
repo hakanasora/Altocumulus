@@ -14,11 +14,10 @@ class BatteryDataSQLHelper(context: Context) :
 
     companion object {
         private const val DATABASE_VERSION = 5
-        private const val INDEX_SCHEMA_VERSION = 5
+        private const val INDEX_SCHEMA_VERSION = 6
         private const val ACTIVE_CHARGING_PAGE_SIZE = 256
         private const val BACKWARD_PAGE_SIZE = 512
         private const val INDEX_SCAN_CHUNK_SIZE = 4096
-        private const val MIN_CHARGING_SESSION_PERCENTAGE = 10
         private var instance: BatteryDataSQLHelper? = null
 
         @Synchronized
@@ -313,8 +312,8 @@ class BatteryDataSQLHelper(context: Context) :
                 while (cursor.moveToNext()) {
                     val item = cursor.toRecord()
                     val next = records.lastOrNull()
-                    if (!item.isActiveChargingSample() || next != null &&
-                        (next.captureId != item.captureId || next.millisSince(item) !in 0L..(HISTORY_GAP_SECONDS * 1000))
+                    if (!item.isActiveChargingSample() ||
+                        next != null && !item.isInContinuousRunWith(next)
                     ) return@use false
                     records.add(item)
                 }
@@ -468,9 +467,9 @@ class BatteryDataSQLHelper(context: Context) :
                     while (cursor.moveToNext()) {
                         val item = cursor.toRecord()
                         cursorSampleId = item.sampleId
-                        if (item.batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING) {
-                            currentRunDesc.add(item)
-                        } else if (currentRunDesc.isNotEmpty()) {
+                        val newer = currentRunDesc.lastOrNull()
+                        val isCharging = item.isChargingSample()
+                        if (newer != null && (!isCharging || !item.isInContinuousRunWith(newer))) {
                             val run = currentRunDesc.asReversed().toList()
                             currentRunDesc.clear()
                             if (fallback.isEmpty()) fallback = run
@@ -479,10 +478,11 @@ class BatteryDataSQLHelper(context: Context) :
                                 break
                             }
                         }
+                        if (isCharging) currentRunDesc.add(item)
                     }
                     cursor.count
                 }
-                if (foundTarget != null) return foundTarget!!
+                foundTarget?.let { return it }
                 if (pageCount < BACKWARD_PAGE_SIZE) break
             }
             if (currentRunDesc.isNotEmpty()) {

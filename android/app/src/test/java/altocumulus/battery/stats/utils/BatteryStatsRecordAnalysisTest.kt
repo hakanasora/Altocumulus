@@ -7,6 +7,70 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BatteryStatsRecordAnalysisTest {
+    @Test fun overviewAndChargingAnalysisUseTheSameTimeWeightedAverage() {
+        val now = GetTimeStamp()
+        val rows = (0..10).map { i ->
+            val seconds = if (i == 0) 0L else 8L + 2L * i
+            BatteryStatsItem(
+                timestamp = now - 28 + seconds,
+                batteryStatus = BatteryManager.BATTERY_STATUS_CHARGING,
+                batteryPercentage = 40 + i,
+                batteryPower = if (i == 0) 10000 else 1000,
+                powerConnected = 1,
+                captureId = 7,
+                elapsedRealtimeMs = seconds * 1000
+            )
+        }
+        val report = BatteryStatsRecordAnalysis(rows)
+        val expected = (5500 * 10 + 1000 * 18) / 28
+        assertEquals(expected, report.analyzeActiveCharging(now)!!.averagePower)
+        assertEquals(expected, report.analyzeCharging().chargingStats.averagePower)
+    }
+
+    @Test fun liveDischargeDoesNotCountUnobservedTimeOrBatteryDrop() {
+        val rows = listOf(
+            BatteryStatsItem(100, "standby", 3, 80, -2000, 32),
+            BatteryStatsItem(7300, "standby", 3, 60, -2000, 32),
+            BatteryStatsItem(7310, "standby", 3, 60, -2000, 32)
+        )
+        val report = BatteryStatsRecordAnalysis(rows).analyzePowerConsumption(5000)
+        assertEquals(10L, report.screenOff.duration)
+        assertEquals(0, report.screenOff.usedPercentage)
+    }
+
+    @Test fun fallbackChargingNeverJoinsSeparateCaptures() {
+        val now = GetTimeStamp()
+        val rows = (0..11).map { i ->
+            BatteryStatsItem(now - 1500 + i * 2L, "app", 2, 20 + i, 4000, 32, captureId = 1)
+        } + (0..11).map { i ->
+            BatteryStatsItem(now - 500 + i * 2L, "app", 2, 45 + i, 4000, 32, captureId = 2)
+        }
+        val report = BatteryStatsRecordAnalysis(rows).analyzeCharging().chargingStats
+        assertEquals(22L, report.duration)
+        assertEquals(11, report.percentageDifference)
+    }
+
+    @Test fun disconnectWithStaleChargingStateDoesNotContributeToBatteryHealth() {
+        val rows = (0..100).map { i ->
+            BatteryStatsItem(
+                timestamp = 1000 + i * 2L,
+                batteryStatus = BatteryManager.BATTERY_STATUS_CHARGING,
+                batteryPercentage = 20 + i / 2,
+                batteryPower = 6000,
+                powerConnected = 1
+            )
+        }
+        val disconnect = rows.last().copy(
+            timestamp = 1202,
+            batteryPercentage = 71,
+            powerConnected = 0,
+            powerEvent = 2
+        )
+        val report = BatteryStatsRecordAnalysis(rows + disconnect).analyzeCharging().batteryHealth
+        assertEquals(0, report.sampleSize)
+        assertEquals(0, report.totalChargedCapacity)
+    }
+
     @Test fun latestDischargeIncludesBothEndpointsAndExcludesCharging() {
         val rows = listOf(
             BatteryStatsItem(100, "app", 2, 20, 5000, 30),
