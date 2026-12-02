@@ -439,4 +439,34 @@ void main() {
       expect(repo.lastDeleted.first.digest, 'd1');
     },
   );
+
+  testWidgets(
+    'Offstage History tab does not leak filter BarItemPresence onto pushed CardPageRoute',
+    (tester) async {
+      final repo = _M2FakeRepository();
+      addTearDown(repo.dispose);
+
+      await tester.pumpWidget(AltocumulusApp(repository: repo));
+      await tester.pumpAndSettle();
+
+      // Overview tab is active and History tab is offstage; pushing Power or
+      // Charging must not lift HistoryPage's filter button into rootOverlay.
+      await tester.tap(find.text('耗电分析'));
+      await tester.pumpAndSettle();
+      expect(find.text('示例浏览器'), findsOneWidget);
+      expect(find.byTooltip('筛选'), findsNothing);
+
+      await tester.tap(find.byTooltip('返回'));
+      await tester.pumpAndSettle();
+
+      // Switching to History tab activates its BarItemPresence normally.
+      await tester.tap(find.text('历史'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('筛选'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('筛选'));
+      await tester.pumpAndSettle();
+      expect(find.text('隐藏无线充电记录'), findsOneWidget);
+    },
+  );
 }

@@ -48,21 +48,25 @@ class AppScaffold extends StatelessWidget {
     final colorScheme = context.colorScheme;
     final isCompact = ViewScope.isMobileOf(context);
     final useGlass = LiquidGlassScope.of(context);
+    final isPageActive = PageActivityScope.isActiveOf(context);
     final hasBack =
         leading == null && showBackButton && Navigator.of(context).canPop();
+    final backButton = hasBack
+        ? AppBarActionButton(
+            data: IconButtonData(
+              glyph: Glyphs.backFor(defaultTargetPlatform),
+              tooltip: UiLocalizations.of(context).back,
+              onPressed: onBack ?? () => Navigator.of(context).maybePop(),
+            ),
+          )
+        : null;
     final effectiveLeading =
         leading ??
-        (hasBack
-            ? BarItemPresence(
-                child: AppBarActionButton(
-                  data: IconButtonData(
-                    glyph: Glyphs.backFor(defaultTargetPlatform),
-                    tooltip: UiLocalizations.of(context).back,
-                    onPressed: onBack ?? () => Navigator.of(context).maybePop(),
-                  ),
-                ),
-              )
-            : null);
+        (backButton == null
+            ? null
+            : (isPageActive
+                  ? BarItemPresence(child: backButton)
+                  : backButton));
 
     return PrismScaffold(
       backgroundColor: backgroundColor ?? colorScheme.surfaceContainerLow,
@@ -83,7 +87,7 @@ class AppScaffold extends StatelessWidget {
             leading: effectiveLeading,
             title: title,
             centerTitle: centerTitle,
-            actions: _buildActions(actions, useGlass),
+            actions: _buildActions(actions, useGlass, liftPresence: isPageActive),
           ),
         ),
       ),
@@ -91,20 +95,23 @@ class AppScaffold extends StatelessWidget {
     );
   }
 
-  List<Widget> _buildActions(List<IconButtonData> items, bool useGlass) {
+  List<Widget> _buildActions(
+    List<IconButtonData> items,
+    bool useGlass, {
+    required bool liftPresence,
+  }) {
     if (items.isEmpty) {
       return const [];
     }
+    final Widget child;
     if (items.length == 1) {
-      return [BarItemPresence(child: AppBarActionButton(data: items.first))];
+      child = AppBarActionButton(data: items.first);
+    } else {
+      final group = TonalButtonGroup(
+        children: [for (final item in items) AppBarActionButton(data: item)],
+      );
+      child = useGlass ? LiquidGlassGroup(child: group) : group;
     }
-    final group = TonalButtonGroup(
-      children: [for (final item in items) AppBarActionButton(data: item)],
-    );
-    return [
-      BarItemPresence(
-        child: useGlass ? LiquidGlassGroup(child: group) : group,
-      ),
-    ];
+    return [liftPresence ? BarItemPresence(child: child) : child];
   }
 }

@@ -524,22 +524,26 @@ class _HistoryPageState extends State<HistoryPage> {
     final horizontalInset = context.listInsets.margin;
     final topPadding = context.contentTopPadding;
     final bottomPadding = context.bottomInset + 20;
+    final isPageActive = PageActivityScope.isActiveOf(context);
+    final closeSelectionButton = _selectionActive
+        ? AppBarActionButton(
+            data: IconButtonData(
+              glyph: Glyphs.close,
+              tooltip: '取消选择',
+              onPressed: _exitSelection,
+            ),
+          )
+        : null;
 
     final scaffold = AppScaffold(
       title: Text(_selectionActive ? '已选择 ${_selectedKeys.length} 项' : '历史'),
       showBackButton: false,
       loading: _loadingNotifier,
-      leading: _selectionActive
-          ? BarItemPresence(
-              child: AppBarActionButton(
-                data: IconButtonData(
-                  glyph: Glyphs.close,
-                  tooltip: '取消选择',
-                  onPressed: _exitSelection,
-                ),
-              ),
-            )
-          : null,
+      leading: closeSelectionButton == null
+          ? null
+          : (isPageActive
+                ? BarItemPresence(child: closeSelectionButton)
+                : closeSelectionButton),
       actions: _buildActions(),
       body: CustomScrollView(
         controller: _scrollController,
