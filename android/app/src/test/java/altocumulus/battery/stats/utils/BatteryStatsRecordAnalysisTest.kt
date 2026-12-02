@@ -100,6 +100,31 @@ class BatteryStatsRecordAnalysisTest {
         assertEquals(mapOf("first" to 24L, "second" to 24L), report.appStats.mapValues { it.value.duration })
     }
 
+    @Test fun healthIndexUsesFullTimeRangeWhenClockChangesDuringCharge() {
+        val rows = (0..105).map { i ->
+            BatteryStatsItem(
+                timestamp = 1000 + i * 10L,
+                batteryStatus = BatteryManager.BATTERY_STATUS_CHARGING,
+                batteryPercentage = 20 + i * 60 / 105,
+                batteryPower = 3000,
+                powerConnected = 1,
+                captureId = 1,
+                elapsedRealtimeMs = i * 10000L,
+                sampleId = i + 1L
+            )
+        }
+        val clockReset = rows.last().copy(
+            timestamp = 50,
+            elapsedRealtimeMs = 1060000L,
+            sampleId = 107L
+        )
+        val scanner = StreamingHealthScanner()
+        (rows + clockReset).forEach { scanner.accept(it) }
+        val segment = scanner.finish()!!
+        assertEquals(50L, segment.startTimestamp)
+        assertEquals(2050L, segment.endTimestamp)
+    }
+
     @Test fun latestDischargeIncludesBothEndpointsAndExcludesCharging() {
         val rows = listOf(
             BatteryStatsItem(100, "app", 2, 20, 5000, 30),

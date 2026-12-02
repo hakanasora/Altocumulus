@@ -73,6 +73,8 @@ internal class StreamingHealthScanner {
     private var sampleCount = 0
     private var firstPercentage = 0
     private var maxPercentage = 0
+    private var minTimestamp = 0L
+    private var maxTimestamp = 0L
     private var chargedCapacitySum = 0.0
 
     val openRunStartSampleId: Long?
@@ -91,6 +93,8 @@ internal class StreamingHealthScanner {
             if (record.batteryPercentage > maxPercentage) {
                 maxPercentage = record.batteryPercentage
             }
+            minTimestamp = minOf(minTimestamp, record.timestamp)
+            maxTimestamp = maxOf(maxTimestamp, record.timestamp)
             val power = (previous.batteryPower + record.batteryPower).toDouble() / 2.0
             chargedCapacitySum += power * duration / 3600.0
             lastItem = record
@@ -109,6 +113,8 @@ internal class StreamingHealthScanner {
         sampleCount = 1
         firstPercentage = record.batteryPercentage
         maxPercentage = record.batteryPercentage
+        minTimestamp = record.timestamp
+        maxTimestamp = record.timestamp
         chargedCapacitySum = 0.0
     }
 
@@ -120,8 +126,8 @@ internal class StreamingHealthScanner {
             IndexedHealthSegment(
                 startSampleId = start.sampleId,
                 endSampleId = end.sampleId,
-                startTimestamp = start.timestamp,
-                endTimestamp = end.timestamp,
+                startTimestamp = minTimestamp,
+                endTimestamp = maxTimestamp,
                 usesUtcTime = start.elapsedRealtimeMs != null,
                 chargedPercentage = chargedPercentage,
                 chargedCapacity = chargedCapacitySum.toInt()
