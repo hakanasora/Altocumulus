@@ -557,29 +557,22 @@ class _HistoryPageState extends State<HistoryPage>
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        AnimatedSize(
-          duration: context.motionDuration(commonDuration),
-          curve: Curves.easeOutCubic,
+        ToolbarItemTransition(
           alignment: AlignmentDirectional.centerStart,
-          clipBehavior: Clip.none,
-          child: FadeScaleBox(
-            alignment: AlignmentDirectional.centerStart,
-            child: _selectionActive
-                ? Padding(
-                    key: const ValueKey('history-close-active'),
-                    padding: const EdgeInsetsDirectional.only(end: 12),
-                    child: ElasticPress(
-                      child: AppBarActionButton(
-                        data: IconButtonData(
-                          glyph: Glyphs.close,
-                          tooltip: '取消选择',
-                          onPressed: _exitSelection,
-                        ),
+          child: _selectionActive
+              ? Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 12),
+                  child: ElasticPress(
+                    child: AppBarActionButton(
+                      data: IconButtonData(
+                        glyph: Glyphs.close,
+                        tooltip: '取消选择',
+                        onPressed: _exitSelection,
                       ),
                     ),
-                  )
-                : const SizedBox.shrink(key: ValueKey('history-close-empty')),
-          ),
+                  ),
+                )
+              : null,
         ),
         Flexible(
           child: FadeThroughBox(
@@ -601,7 +594,7 @@ class _HistoryPageState extends State<HistoryPage>
   @override
   Widget build(BuildContext context) {
     final horizontalInset = context.listInsets.margin;
-    final topPadding = context.sectionsTopPadding;
+    final topPadding = context.contentTopPadding;
     final bottomPadding = context.bottomInset + 20;
     final scaffold = AppScaffold(
       title: _buildBarTitle(context),
@@ -752,12 +745,19 @@ class _HistoryPageState extends State<HistoryPage>
           ),
           trailing: FadeScaleBox(
             child: _selectionActive
-                ? TextButton(
+                ? PressSurface(
                     key: ValueKey('day-select-${group.dayLabel}'),
-                    style: ButtonStyle.from(
-                      backgroundColor: colorScheme.surfaceContainerHigh,
-                      foregroundColor: colorScheme.onSurfaceVariant,
-                      shape: const StadiumBorder(),
+                    fill: colorScheme.surfaceContainerHigh,
+                    foreground: colorScheme.onSurfaceVariant,
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 3,
+                    ),
+                    tapTarget: const Size(44, 40),
+                    textStyle: AppTextStyle.caption2.of(
+                      context,
+                      emphasized: true,
                     ),
                     onPressed: () =>
                         _toggleDaySelection(group.rows, !allDaySelected),

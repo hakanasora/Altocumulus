@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
@@ -164,38 +166,103 @@ class _SelectionActionsSlot extends StatelessWidget {
   Widget build(BuildContext context) {
     final groupedCount = actions.length >= 2 ? 2 : 0;
     final hasActions = actions.isNotEmpty;
-    return AnimatedSize(
-      duration: context.motionDuration(commonDuration),
-      curve: Curves.easeOutCubic,
+    return ToolbarItemTransition(
       alignment: AlignmentDirectional.centerEnd,
-      clipBehavior: Clip.none,
-      child: FadeScaleBox(
-        alignment: AlignmentDirectional.centerEnd,
-        child: hasActions
-            ? Padding(
-                key: const ValueKey('selection-actions-active'),
-                padding: EdgeInsetsDirectional.only(
-                  end: hasTrailingActions ? barButtonGap : 0,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (groupedCount != 0)
-                      TonalButtonGroup(
-                        children: [
-                          for (final item in actions.take(groupedCount))
-                            AppBarActionButton(data: item),
-                        ],
-                      ),
-                    for (final item in actions.skip(groupedCount)) ...[
-                      if (groupedCount != 0) const SizedBox(width: barButtonGap),
-                      ElasticPress(child: AppBarActionButton(data: item)),
-                    ],
+      child: hasActions
+          ? Padding(
+              padding: EdgeInsetsDirectional.only(
+                end: hasTrailingActions ? barButtonGap : 0,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (groupedCount != 0)
+                    TonalButtonGroup(
+                      children: [
+                        for (final item in actions.take(groupedCount))
+                          AppBarActionButton(data: item),
+                      ],
+                    ),
+                  for (final item in actions.skip(groupedCount)) ...[
+                    if (groupedCount != 0) const SizedBox(width: barButtonGap),
+                    ElasticPress(child: AppBarActionButton(data: item)),
                   ],
+                ],
+              ),
+            )
+          : null,
+    );
+  }
+}
+
+class ToolbarItemTransition extends StatelessWidget {
+  const ToolbarItemTransition({
+    super.key,
+    required this.alignment,
+    required this.child,
+  });
+
+  final AlignmentGeometry alignment;
+  final Widget? child;
+
+  // BarItemPresence animates with the CardPageRoute. Match its spring for
+  // toolbar items shown by a selection change on the same route.
+  static const _duration = Duration(milliseconds: 416);
+  static final _spring = SpringCurve(
+    SpringDescription.withDurationAndBounce(duration: _duration, bounce: 0.25),
+    seconds: _duration.inMilliseconds / Duration.millisecondsPerSecond,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final child = this.child;
+    final blurs =
+        LiquidGlassScope.of(context) &&
+        LiquidGlassScope.qualityOf(context) == LiquidGlassQuality.ultra;
+    return AnimatedSwitcher(
+      duration: context.motionDuration(_duration),
+      switchInCurve: _spring,
+      switchOutCurve: _spring,
+      layoutBuilder: (current, outgoing) => current == null && outgoing.isEmpty
+          ? const SizedBox.shrink()
+          : Stack(
+              alignment: alignment,
+              clipBehavior: Clip.none,
+              children: [
+                for (final item in outgoing)
+                  ExcludeFocus(
+                    child: ExcludeSemantics(child: IgnorePointer(child: item)),
+                  ),
+                ?current,
+              ],
+            ),
+      transitionBuilder: (item, animation) => AnimatedBuilder(
+        animation: animation,
+        child: item,
+        builder: (context, child) {
+          final progress = clampDouble(animation.value, 0, 1);
+          final sigma = blurs ? 10 * (1 - progress) : 0.0;
+          return Align(
+            alignment: alignment,
+            widthFactor: Curves.easeOut.transform(progress),
+            heightFactor: 1,
+            child: Opacity(
+              opacity: progress,
+              child: Transform.scale(
+                scale: 1.2 - 0.2 * animation.value,
+                child: ImageFiltered(
+                  enabled: sigma > 0,
+                  imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                  child: child!,
                 ),
-              )
-            : const SizedBox.shrink(key: ValueKey('selection-actions-empty')),
+              ),
+            ),
+          );
+        },
       ),
+      child: child == null
+          ? null
+          : KeyedSubtree(key: const ValueKey(true), child: child),
     );
   }
 }

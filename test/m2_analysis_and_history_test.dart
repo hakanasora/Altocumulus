@@ -487,16 +487,18 @@ void main() {
     final bar = find.byType(prism.AppBar);
     final filter = find.byTooltip('筛选');
     final filterRenderBefore = tester.renderObject(filter);
-    final barTitleFinder = find.descendant(
-      of: bar,
-      matching: find.text('历史'),
-    );
+    final barTitleFinder = find.descendant(of: bar, matching: find.text('历史'));
     final historyTitleBefore = tester.getRect(barTitleFinder);
     expect(find.byType(prism.FloatingHeader), findsOneWidget);
     expect(tester.getSize(bar).height, 72);
     final filterRect = tester.getRect(filter);
     expect(filterRect.size, const Size.square(44));
     expect(tester.getRect(bar).right - filterRect.right, 16);
+    final dayTitle = find.text('今天');
+    expect(
+      tester.getRect(dayTitle).top - tester.getRect(bar).bottom,
+      greaterThanOrEqualTo(12),
+    );
 
     final rowTitle = find.text('屏幕放电');
     final card = find.ancestor(of: rowTitle, matching: find.byType(prism.Card));
@@ -522,6 +524,24 @@ void main() {
       ),
       findsOneWidget,
     );
+    expect(
+      tester.getRect(dayTitle).top,
+      greaterThan(tester.getRect(bar).bottom),
+    );
+    final dayButton = find.ancestor(
+      of: find.text('全选'),
+      matching: find.byType(prism.PressSurface),
+    );
+    final dayControl = tester.widget<prism.PressSurface>(dayButton);
+    expect(dayControl.tapTarget.height, 40);
+    final labelHeight = tester.getSize(find.text('全选')).height;
+    expect(labelHeight + dayControl.padding.vertical, lessThanOrEqualTo(24));
+    await tester.tap(find.text('全选'));
+    await tester.pumpAndSettle();
+    expect(find.text('已选择 2 项'), findsOneWidget);
+    await tester.tap(find.text('取消全选'));
+    await tester.pumpAndSettle();
+    expect(find.text('已选择 0 项'), findsOneWidget);
     final group = tester.widget<prism.TonalButtonGroup>(
       find.byType(prism.TonalButtonGroup),
     );

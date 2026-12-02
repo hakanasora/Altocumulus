@@ -203,7 +203,19 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('液态玻璃档位'), findsOneWidget);
-      expect(find.widgetWithText(ListFooter, '开启后以 mA / mW 展示实时采样值'), findsOneWidget);
+
+      final appearanceRow = find.widgetWithText(DecorationListItem, '外观模式');
+      final plainGap =
+          tester.getRect(find.text('电流与测量')).top -
+          tester.getRect(appearanceRow).bottom;
+      final footerGap =
+          tester.getRect(find.text('附加功能')).top -
+          tester.getRect(find.text('开启后以 mA / mW 展示实时采样值')).bottom;
+      expect(footerGap, closeTo(plainGap, 0.01));
+      expect(
+        find.widgetWithText(ListFooter, '开启后以 mA / mW 展示实时采样值'),
+        findsOneWidget,
+      );
       expect(find.text('已校准'), findsNothing);
       expect(find.text('运行中'), findsNothing);
       expect(find.text('打开'), findsNothing);

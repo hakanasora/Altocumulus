@@ -309,6 +309,7 @@ class _SettingsPageState extends State<SettingsPage>
       generateSection(
         title: '电流与测量',
         footer: '开启后以 mA / mW 展示实时采样值',
+        last: true,
         items: [
           DecorationListItem(
             leading: GlyphIcon(AppGlyphs.bolt, color: iconColor),
@@ -353,6 +354,7 @@ class _SettingsPageState extends State<SettingsPage>
       generateSection(
         title: '后台与权限',
         footer: '用于采集应用切换与充放电历史记录',
+        last: true,
         items: [
           DecorationListItem(
             onPressed: () =>
