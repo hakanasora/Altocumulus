@@ -88,7 +88,21 @@ internal class AltocumulusBridgePlugin(
             var chartPoints: List<ChartPointDto> = emptyList()
             var activeCharging: ActiveChargingSummaryDto? = null
 
-            if (includeUsageReport) {
+            val isChargingStatus = snapshot.batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING.toLong() ||
+                snapshot.batteryStatus == BatteryManager.BATTERY_STATUS_FULL.toLong()
+            if (include24hChartOnly || isChargingStatus) {
+                val rows = BatteryStatsRecorder.getRecentRecords(HOME_CHART_WINDOW_SECONDS)
+                val points = BatteryStatsRecordAnalysis(rows).calculateUsagePercentageDataPoints()
+                chartPoints = toChartPoints(points)
+                if (includeUsageReport) {
+                    val report = BatteryStatsRecordAnalysis(
+                        BatteryStatsRecorder.getLatestDischargingUsageRecords(HOME_CHART_WINDOW_SECONDS)
+                    ).analyzeUsage()
+                    usedPercentage = report.usedPercentage
+                    screenOnDuration = report.screenOnDuration
+                    remainingUsageTime = report.remainingUsageTime
+                }
+            } else if (includeUsageReport) {
                 val report = BatteryStatsRecordAnalysis(
                     BatteryStatsRecorder.getLatestDischargingUsageRecords(HOME_CHART_WINDOW_SECONDS)
                 ).analyzeUsage()
@@ -96,10 +110,6 @@ internal class AltocumulusBridgePlugin(
                 screenOnDuration = report.screenOnDuration
                 remainingUsageTime = report.remainingUsageTime
                 chartPoints = toChartPoints(report.percentageDataPoints)
-            } else if (include24hChartOnly) {
-                val rows = BatteryStatsRecorder.getRecentRecords(HOME_CHART_WINDOW_SECONDS)
-                val points = BatteryStatsRecordAnalysis(rows).calculateUsagePercentageDataPoints()
-                chartPoints = toChartPoints(points)
             }
 
             if (includeChargingSummary) {
@@ -513,7 +523,7 @@ internal class AltocumulusBridgePlugin(
         }
         if (!Settings.canDrawOverlays(appContext)) {
             Toast.makeText(appContext, "请授权悬浮窗权限", Toast.LENGTH_LONG).show()
-            val intent = Intent("android.settings.APPLICATION_DETAILS_SETTINGS").apply {
+            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 data = Uri.fromParts("package", appContext.packageName, null)
             }
@@ -527,7 +537,10 @@ internal class AltocumulusBridgePlugin(
     override fun openAccessibilitySettings() {
         Toast.makeText(
             appContext,
-            appContext.getString(R.string.enable_accessibility_service),
+            appContext.getString(
+                R.string.enable_accessibility_service,
+                appContext.getString(R.string.app_name)
+            ),
             Toast.LENGTH_LONG
         ).show()
         launchExternalIntent(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))

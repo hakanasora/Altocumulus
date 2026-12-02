@@ -58,11 +58,11 @@ class _M2FakeRepository extends AltocumulusRepository {
       lastTimestamp: lastTs,
       digest: digest,
     );
-    final ref = SessionRefDto(
+      final ref = SessionRefDto(
       kind: kind,
       firstTimestamp: firstTs,
       lastTimestamp: lastTs,
-      sampleCount: 10,
+      sampleCount: 24,
       digest: digest,
       startBoundary: SessionBoundaryDto.stateChange,
       endBoundary: SessionBoundaryDto.latest,
@@ -184,8 +184,8 @@ class _M2FakeRepository extends AltocumulusRepository {
         batteryHealth: BatteryHealthDto(
           sampleSize: 14,
           totalChargedPercentage: 850,
-          totalChargedCapacity: 41000,
-          estimatingCapacity: 4820,
+          totalChargedCapacity: 157850,
+          estimatingCapacity: 18557,
           device: DeviceInfoDto(
             capacityMah: 5000,
             healthText: '良好',
@@ -379,8 +379,16 @@ void main() {
 
       await tester.tap(find.text('充电分析'));
       await tester.pumpAndSettle();
+      expect(find.text('电池充电曲线'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('电池健康估计'),
+        250,
+        scrollable: find.byType(Scrollable).last,
+      );
       expect(find.text('功率/温度变化曲线'), findsOneWidget);
       expect(find.text('电池健康估计'), findsOneWidget);
+      expect(find.text('4820 mAh'), findsOneWidget);
+      expect(find.text('96.4%'), findsOneWidget);
     },
   );
 

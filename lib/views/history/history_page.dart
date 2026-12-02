@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
@@ -47,6 +48,8 @@ class _HistoryPageState extends State<HistoryPage> {
   bool _loadingMore = false;
   bool _loadMoreFailed = false;
   bool _deleting = false;
+  bool _isActive = true;
+  bool _pendingHistoryRefresh = false;
   String? _deleteErrorMessage;
   int _requestSeq = 0;
 
@@ -57,11 +60,40 @@ class _HistoryPageState extends State<HistoryPage> {
     super.initState();
     _scrollController.addListener(_onScroll);
     _historyUpdatesSub = widget.repository.historyUpdates.listen((_) {
-      if (mounted) {
-        unawaited(_loadPageZero(forceRefresh: false, resetScroll: false));
+      if (!mounted) {
+        return;
       }
+      if (!_isActive) {
+        _pendingHistoryRefresh = true;
+        return;
+      }
+      unawaited(
+        _loadPageZero(
+          forceRefresh: false,
+          resetScroll: false,
+          limit: math.max(_pageSize, _items.length),
+        ),
+      );
     });
     unawaited(_loadPageZero(forceRefresh: false, resetScroll: false));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final active = PageActivityScope.isActiveOf(context);
+    final resumed = !_isActive && active;
+    _isActive = active;
+    if (resumed && _pendingHistoryRefresh) {
+      _pendingHistoryRefresh = false;
+      unawaited(
+        _loadPageZero(
+          forceRefresh: false,
+          resetScroll: false,
+          limit: math.max(_pageSize, _items.length),
+        ),
+      );
+    }
   }
 
   @override
@@ -103,6 +135,7 @@ class _HistoryPageState extends State<HistoryPage> {
   Future<void> _loadPageZero({
     required bool forceRefresh,
     required bool resetScroll,
+    int limit = _pageSize,
   }) async {
     final seq = ++_requestSeq;
     _loadingPage = true;
@@ -113,7 +146,7 @@ class _HistoryPageState extends State<HistoryPage> {
     try {
       final result = await widget.repository.getHistoryPage(
         offset: 0,
-        limit: _pageSize,
+        limit: limit,
         forceRefresh: forceRefresh,
       );
       if (!mounted || seq != _requestSeq) {
@@ -567,6 +600,7 @@ class _HistoryPageState extends State<HistoryPage> {
       if (_loadStatus == HistoryLoadStatusDto.initialLoading) {
         children.add(
           const Card(
+            inert: true,
             padding: EdgeInsets.symmetric(vertical: 32),
             child: Center(child: Text('正在读取历史记录…')),
           ),
@@ -606,6 +640,7 @@ class _HistoryPageState extends State<HistoryPage> {
       }
       children.add(
         Card(
+          inert: true,
           padding: const EdgeInsets.symmetric(vertical: 36),
           child: Center(
             child: Text(
@@ -675,6 +710,7 @@ class _HistoryPageState extends State<HistoryPage> {
       if (_loadingMore) {
         children.add(
           Card(
+            inert: true,
             padding: const EdgeInsets.symmetric(vertical: 16),
             child: Center(
               child: Text(

@@ -90,6 +90,7 @@ class _StatGridCard extends StatelessWidget {
     final secondRow = items.skip(3).take(3).toList(growable: false);
 
     return Card(
+      inert: true,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
       child: Column(
         children: [
@@ -145,12 +146,15 @@ class BatteryHealthCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final designCapacity = health.device.capacityMah;
-    final estimating = health.estimatingCapacity;
-    final healthPercent = designCapacity > 0 && estimating > 0
-        ? (estimating * 100 / designCapacity).clamp(0, 200).toStringAsFixed(1)
+    // Backend accumulates mWh; divide by 3.85V nominal cell voltage to express mAh.
+    final estimatingMah = (health.estimatingCapacity / 3.85).round();
+    final chargedMah = (health.totalChargedCapacity / 3.85).round();
+    final healthPercent = designCapacity > 0 && estimatingMah > 0
+        ? (estimatingMah * 100 / designCapacity).clamp(0, 200).toStringAsFixed(1)
         : null;
 
     return Card(
+      inert: true,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -185,7 +189,7 @@ class BatteryHealthCard extends StatelessWidget {
           const SizedBox(height: 12),
           _HealthMetricRow(
             label: '估计电池容量',
-            value: estimating > 0 ? '$estimating mAh' : '样本不足',
+            value: estimatingMah > 0 ? '$estimatingMah mAh' : '样本不足',
           ),
           _HealthMetricRow(
             label: '标称设计容量',
@@ -194,7 +198,7 @@ class BatteryHealthCard extends StatelessWidget {
           _HealthMetricRow(label: '有效样本数', value: '${health.sampleSize}'),
           _HealthMetricRow(
             label: '累计统计充入',
-            value: '${health.totalChargedPercentage}% (${health.totalChargedCapacity} mAh)',
+            value: '${health.totalChargedPercentage}% ($chargedMah mAh)',
           ),
           _HealthMetricRow(label: '系统电池状态', value: health.device.healthText),
           _HealthMetricRow(label: '电池技术', value: health.device.technology),
@@ -499,6 +503,7 @@ class SectionMessageCard extends StatelessWidget {
         isWarning ? colorScheme.error : AppSemanticColors.accentBlue(colorScheme);
 
     return Card(
+      inert: true,
       isError: isWarning,
       padding: const EdgeInsets.all(14),
       child: Row(

@@ -10,6 +10,8 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.drawable.toBitmap
 import altocumulus.battery.stats.R
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
@@ -26,6 +28,7 @@ internal class PackageIconCache(context: Context) {
     private val packageManager = appContext.packageManager
     private val iconDir = File(appContext.cacheDir, "package_icons")
     private val memMeta = ConcurrentHashMap<String, CachedAppMeta>()
+    private val packageLocks = ConcurrentHashMap<String, Mutex>()
 
     suspend fun resolveAppMeta(packageName: String): CachedAppMeta {
         memMeta[packageName]?.let { cached ->
@@ -56,34 +59,37 @@ internal class PackageIconCache(context: Context) {
 
     @Suppress("DEPRECATION")
     private suspend fun resolveIconFilePath(packageName: String, isInstalled: Boolean): String {
-        iconDir.mkdirs()
-        if (!isInstalled) {
-            return resolveDefaultIconPath()
-        }
-        return try {
-            val packageInfo = packageManager.getPackageInfo(packageName, 0)
-            val updateTag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                packageInfo.longVersionCode
-            } else {
-                packageInfo.versionCode.toLong()
+        val mutex = packageLocks.computeIfAbsent(packageName) { Mutex() }
+        return mutex.withLock {
+            iconDir.mkdirs()
+            if (!isInstalled) {
+                return@withLock resolveDefaultIconPath()
             }
-            val stamp = "${packageInfo.lastUpdateTime}_$updateTag"
-            val pkgDir = File(iconDir, packageName)
-            val target = File(pkgDir, "$stamp.webp")
-            if (target.exists()) {
-                return target.absolutePath
+            try {
+                val packageInfo = packageManager.getPackageInfo(packageName, 0)
+                val updateTag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    packageInfo.longVersionCode
+                } else {
+                    packageInfo.versionCode.toLong()
+                }
+                val stamp = "${packageInfo.lastUpdateTime}_$updateTag"
+                val pkgDir = File(iconDir, packageName)
+                val target = File(pkgDir, "$stamp.webp")
+                if (target.exists()) {
+                    return@withLock target.absolutePath
+                }
+                pkgDir.deleteRecursively()
+                pkgDir.mkdirs()
+                val drawable = try {
+                    packageManager.getApplicationIcon(packageName)
+                } catch (_: Resources.NotFoundException) {
+                    null
+                } ?: return@withLock resolveDefaultIconPath()
+                saveDrawableWebp(drawable, target)
+                target.absolutePath
+            } catch (_: Exception) {
+                resolveDefaultIconPath()
             }
-            pkgDir.deleteRecursively()
-            pkgDir.mkdirs()
-            val drawable = try {
-                packageManager.getApplicationIcon(packageName)
-            } catch (_: Resources.NotFoundException) {
-                null
-            } ?: return resolveDefaultIconPath()
-            saveDrawableWebp(drawable, target)
-            target.absolutePath
-        } catch (_: Exception) {
-            resolveDefaultIconPath()
         }
     }
 

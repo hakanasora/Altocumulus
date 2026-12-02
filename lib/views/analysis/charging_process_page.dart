@@ -113,6 +113,7 @@ class _ChargingProcessPageState extends State<ChargingProcessPage> {
     if (data == null) {
       return const [
         Card(
+          inert: true,
           padding: EdgeInsets.symmetric(horizontal: 16, vertical: 28),
           child: Center(child: Text('正在分析最近一次充电数据…')),
         ),
@@ -120,14 +121,41 @@ class _ChargingProcessPageState extends State<ChargingProcessPage> {
     }
 
     final stats = data.chargingStats;
+    final hasLevelCurve = stats.percentageDataPoints.length >= 2;
     final hasCurveData =
         stats.powerDataPoints.length >= 2 ||
         stats.temperatureDataPoints.length >= 2;
 
     return [
       ChargingStatsGrid(stats: stats),
+      if (hasLevelCurve) ...[
+        const SizedBox(height: 12),
+        Card(
+          inert: true,
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '电池充电曲线',
+                style: AppTextStyle.subheadline
+                    .of(context, emphasized: true)
+                    .copyWith(color: colorScheme.primary),
+              ),
+              const SizedBox(height: 12),
+              SingleLineChart(
+                points: stats.percentageDataPoints,
+                lineColor: AppSemanticColors.cellularGreen(colorScheme),
+                yAxisMaxValue: 100,
+                height: 150,
+              ),
+            ],
+          ),
+        ),
+      ],
       const SizedBox(height: 12),
       Card(
+        inert: true,
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

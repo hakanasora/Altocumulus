@@ -12,7 +12,7 @@ class _M3FakeRepository extends AltocumulusRepository {
   String savedTheme = 'system';
   bool clearedHistory = false;
   bool reverse = false;
-  bool unitUA = true;
+  bool unitUA = false;
   bool dualBattery = false;
   int autoAdjustCalls = 0;
 
@@ -235,7 +235,7 @@ void main() {
       );
       await tester.tap(find.text('电流调整与校准'));
       await tester.pumpAndSettle();
-      expect(find.text('-520 mA'), findsOneWidget);
+      expect(find.text('-520000 µA'), findsOneWidget);
 
       await tester.tap(find.text('自动校准电流参数'));
       await tester.pumpAndSettle();

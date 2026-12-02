@@ -43,7 +43,9 @@ class _SettingsPageState extends State<SettingsPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && mounted) {
+    if (state == AppLifecycleState.resumed &&
+        mounted &&
+        PageActivityScope.isActiveOf(context)) {
       unawaited(_loadSettings());
     }
   }
@@ -249,6 +251,7 @@ class _SettingsPageState extends State<SettingsPage>
     if (settings == null) {
       return const [
         Card(
+          inert: true,
           padding: EdgeInsets.symmetric(vertical: 28),
           child: Center(child: Text('正在读取设置…')),
         ),
@@ -266,6 +269,7 @@ class _SettingsPageState extends State<SettingsPage>
       ],
       const _SectionHeader(title: '外观与液态玻璃'),
       Card(
+        inert: true,
         padding: const EdgeInsets.all(14),
         child: ListenableBuilder(
           listenable: widget.themeController,
@@ -302,6 +306,7 @@ class _SettingsPageState extends State<SettingsPage>
       const SizedBox(height: 16),
       const _SectionHeader(title: '电流与测量'),
       Card(
+        inert: true,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         child: ListRow(
           padding: EdgeInsets.zero,
@@ -341,6 +346,7 @@ class _SettingsPageState extends State<SettingsPage>
       const SizedBox(height: 16),
       const _SectionHeader(title: '附加功能'),
       Card(
+        inert: true,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         child: ListRow(
           padding: EdgeInsets.zero,
@@ -450,6 +456,7 @@ class _SettingsPageState extends State<SettingsPage>
       ),
       const SizedBox(height: 10),
       Card(
+        inert: true,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: ListRow(
           padding: EdgeInsets.zero,

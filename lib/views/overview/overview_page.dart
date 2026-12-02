@@ -113,10 +113,13 @@ class _OverviewPageState extends State<OverviewPage>
       _refreshingNotifier.value = true;
     }
     try {
+      final knownCharging =
+          _liveNotifier.value != null &&
+          isChargingBatteryStatus(_liveNotifier.value!.batteryStatus);
       final summary = await widget.repository.getHomeSummary(
-        includeUsageReport: true,
+        includeUsageReport: !knownCharging,
         includeChargingSummary: true,
-        include24hChartOnly: false,
+        include24hChartOnly: knownCharging,
       );
       if (!mounted) {
         return;
@@ -191,6 +194,7 @@ class _OverviewPageState extends State<OverviewPage>
                   )
                 else if (_summary == null)
                   const Card(
+                    inert: true,
                     padding: EdgeInsets.symmetric(vertical: 28),
                     child: Center(child: Text('正在加载统计数据…')),
                   )
@@ -227,6 +231,7 @@ class _HeroTelemetryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     return Card(
+      inert: true,
       padding: const EdgeInsets.all(18),
       child: RepaintBoundary(
         child: ValueListenableBuilder<LiveBatterySnapshotDto?>(
@@ -405,6 +410,7 @@ class _ChartSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     return Card(
+      inert: true,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

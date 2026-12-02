@@ -30,6 +30,7 @@ class _CurrentAdjustPageState extends State<CurrentAdjustPage>
       ValueNotifier(null);
   final ValueNotifier<bool> _busyNotifier = ValueNotifier(false);
   String? _errorMessage;
+  int _mutationSeq = 0;
 
   @override
   Duration get pollInterval => const Duration(seconds: 1);
@@ -49,19 +50,23 @@ class _CurrentAdjustPageState extends State<CurrentAdjustPage>
 
   @override
   void onPollTick() {
+    if (_busyNotifier.value) {
+      return;
+    }
     unawaited(_refresh(markAdjusted: false));
   }
 
   Future<void> _refresh({required bool markAdjusted}) async {
+    final startSeq = _mutationSeq;
     try {
       final result = await widget.repository.getCurrentCalibration(
         markAdjusted: markAdjusted,
       );
-      if (!mounted) {
+      if (!mounted || startSeq != _mutationSeq || _busyNotifier.value) {
         return;
       }
       updateWhenRouteSettled(() {
-        if (!mounted) {
+        if (!mounted || startSeq != _mutationSeq) {
           return;
         }
         _calibrationNotifier.value = result;
@@ -82,6 +87,7 @@ class _CurrentAdjustPageState extends State<CurrentAdjustPage>
   Future<void> _runMutation(
     Future<CurrentCalibrationDto> Function() action,
   ) async {
+    _mutationSeq++;
     _busyNotifier.value = true;
     try {
       final updated = await action();
@@ -134,6 +140,7 @@ class _CurrentAdjustPageState extends State<CurrentAdjustPage>
                   const SizedBox(height: 12),
                 ],
                 Card(
+                  inert: true,
                   padding: const EdgeInsets.all(18),
                   child: RepaintBoundary(
                     child: ValueListenableBuilder<CurrentCalibrationDto?>(
@@ -189,6 +196,7 @@ class _CalibrationReadout extends StatelessWidget {
       return const Text('正在读取实时电流…');
     }
     final charging = isChargingBatteryStatus(current.batteryStatus);
+    final unit = current.currentUnitUA ? 'mA' : 'µA';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -204,7 +212,7 @@ class _CalibrationReadout extends StatelessWidget {
           textBaseline: TextBaseline.alphabetic,
           children: [
             Text(
-              '${current.batteryCurrent} mA',
+              '${current.batteryCurrent} $unit',
               style: AppTextStyle.title1
                   .of(context, emphasized: true)
                   .copyWith(
@@ -259,6 +267,7 @@ class _CalibrationControls extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Card(
+          inert: true,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Column(
             children: [

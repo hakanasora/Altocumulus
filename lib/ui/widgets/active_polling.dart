@@ -9,11 +9,17 @@ mixin ActivePollingMixin<T extends StatefulWidget>
   bool _lifecycleActive = true;
   bool _pageActive = true;
   bool _tickerEnabled = true;
+  bool _routeCurrent = true;
+  bool _wasActive = false;
 
   Duration get pollInterval;
   bool get pollingEnabled => true;
   bool get isPollingActive =>
-      pollingEnabled && _lifecycleActive && _pageActive && _tickerEnabled;
+      pollingEnabled &&
+      _lifecycleActive &&
+      _pageActive &&
+      _tickerEnabled &&
+      _routeCurrent;
 
   void onPollTick();
 
@@ -31,7 +37,12 @@ mixin ActivePollingMixin<T extends StatefulWidget>
     super.didChangeDependencies();
     _pageActive = PageActivityScope.isActiveOf(context);
     _tickerEnabled = TickerMode.valuesOf(context).enabled;
+    _routeCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    final becomingActive = !_wasActive && isPollingActive;
     syncPolling();
+    if (becomingActive) {
+      onPollTick();
+    }
   }
 
   @override
@@ -47,6 +58,7 @@ mixin ActivePollingMixin<T extends StatefulWidget>
   }
 
   void syncPolling() {
+    _wasActive = isPollingActive;
     if (!mounted || !isPollingActive) {
       _pollTimer?.cancel();
       _pollTimer = null;

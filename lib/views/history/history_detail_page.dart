@@ -205,6 +205,7 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
     if (detail == null || detail.status == HistoryDetailStatusDto.loading) {
       return const [
         Card(
+          inert: true,
           padding: EdgeInsets.symmetric(vertical: 32),
           child: Center(child: Text('正在读取记录详情…')),
         ),
@@ -255,6 +256,7 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
       const SizedBox(height: 12),
       _DetailChartCard(
         kind: row.ref.kind,
+        sampleCount: row.ref.sampleCount,
         chart: detail.chart,
         chartFailed: detail.chartFailed,
       ),
@@ -277,9 +279,43 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
 
     final chargingAnalysis = detail.chargingAnalysis;
     if (chargingAnalysis != null) {
+      final stats = chargingAnalysis.chargingStats;
+      final hasChargingCurves =
+          stats.powerDataPoints.length >= 2 ||
+          stats.temperatureDataPoints.length >= 2;
       items.addAll([
         const SizedBox(height: 12),
-        ChargingStatsGrid(stats: chargingAnalysis.chargingStats),
+        ChargingStatsGrid(stats: stats),
+        if (hasChargingCurves) ...[
+          const SizedBox(height: 12),
+          Card(
+            inert: true,
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '功率/温度变化曲线',
+                  style: AppTextStyle.subheadline
+                      .of(context, emphasized: true)
+                      .copyWith(color: colorScheme.primary),
+                ),
+                const SizedBox(height: 12),
+                MultiLineChart(
+                  series0: stats.powerDataPoints,
+                  series1: stats.temperatureDataPoints,
+                  line0Color: AppSemanticColors.accentBlue(colorScheme),
+                  line1Color: AppSemanticColors.accentSecondarySeries(
+                    colorScheme,
+                  ),
+                  line0Title: '充入功率(W)',
+                  line1Title: '温度(°C)',
+                  height: 150,
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
         BatteryHealthCard(health: chargingAnalysis.batteryHealth),
       ]);
@@ -307,6 +343,7 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
       if (powerAnalysis.appEntries.isEmpty) {
         items.add(
           Card(
+            inert: true,
             padding: const EdgeInsets.symmetric(vertical: 24),
             child: Center(
               child: Text(
@@ -366,6 +403,7 @@ class _DetailSummaryCard extends StatelessWidget {
         row.chargeSource == ChargeSourceDto.wireless;
 
     return Card(
+      inert: true,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -437,11 +475,13 @@ class _DetailSummaryCard extends StatelessWidget {
 class _DetailChartCard extends StatelessWidget {
   const _DetailChartCard({
     required this.kind,
+    required this.sampleCount,
     required this.chart,
     required this.chartFailed,
   });
 
   final SessionKindDto kind;
+  final int sampleCount;
   final HistoryBatteryChartDto? chart;
   final bool chartFailed;
 
@@ -451,6 +491,7 @@ class _DetailChartCard extends StatelessWidget {
     final chartData = chart;
 
     return Card(
+      inert: true,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -462,7 +503,19 @@ class _DetailChartCard extends StatelessWidget {
                 .copyWith(color: colorScheme.primary),
           ),
           const SizedBox(height: 12),
-          if (chartData != null && !chartFailed)
+          if (sampleCount <= 10)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28),
+              child: Center(
+                child: Text(
+                  '样本数量不足，无法绘制曲线',
+                  style: AppTextStyle.body
+                      .of(context)
+                      .copyWith(color: colorScheme.onSurfaceVariant),
+                ),
+              ),
+            )
+          else if (chartData != null && !chartFailed)
             HistoryBatteryChart(kind: kind, chart: chartData)
           else
             Padding(

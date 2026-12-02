@@ -154,7 +154,9 @@ class HistoryBatteryChart extends StatelessWidget {
                     const SizedBox(width: 4),
                     Text(
                       _networkLabel(net),
-                      style: TextStyle(fontSize: 11, color: secondary),
+                      style: AppTextStyle.caption1
+                          .of(context)
+                          .copyWith(color: secondary),
                     ),
                   ],
                 ),
@@ -567,11 +569,14 @@ List<int> _computeTickValues(List<ChartPointDto> points, int? fixedMax) {
 
   var maxY = 0.0;
   for (final p in points) {
-    if (p.y > maxY) {
+    if (p.y.isFinite && p.y > maxY) {
       maxY = p.y;
     }
   }
   final rawStep = maxY / _regularTickIntervals;
+  if (!rawStep.isFinite || rawStep <= 0) {
+    return const [0, 1];
+  }
   var magnitude = 1.0;
   var niceStep = 0.0;
   while (niceStep == 0.0) {

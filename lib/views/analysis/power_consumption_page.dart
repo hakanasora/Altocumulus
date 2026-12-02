@@ -136,6 +136,7 @@ class _PowerConsumptionPageState extends State<PowerConsumptionPage> {
     if (data == null) {
       return const SliverToBoxAdapter(
         child: Card(
+          inert: true,
           padding: EdgeInsets.symmetric(horizontal: 16, vertical: 28),
           child: Center(child: Text('正在分析最近一次放电耗电数据…')),
         ),
@@ -165,6 +166,7 @@ class _PowerConsumptionPageState extends State<PowerConsumptionPage> {
         }
         if (entries.isEmpty) {
           return const Card(
+            inert: true,
             padding: EdgeInsets.symmetric(horizontal: 16, vertical: 28),
             child: Center(child: Text('暂无应用耗电数据')),
           );

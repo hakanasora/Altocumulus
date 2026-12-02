@@ -41,6 +41,7 @@ class FloatMonitorService : Service() {
     override fun onCreate() {
         super.onCreate()
         serviceCreated = true
+        BatteryStatsProvider.init(applicationContext)
         BatteryStatsRecorder.init(applicationContext)
         createFloatWindow()
         startTimer()
@@ -54,7 +55,8 @@ class FloatMonitorService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        return super.onStartCommand(intent, START_FLAG_REDELIVERY, startId)
+        super.onStartCommand(intent, flags, startId)
+        return START_REDELIVER_INTENT
     }
 
     @SuppressLint("SetTextI18n")
@@ -63,35 +65,40 @@ class FloatMonitorService : Service() {
         if (floatWindow != null) {
             return
         }
-        floatWindow = TextView(this)
-        floatWindow!!.setBackgroundColor(0x88000000.toInt())
-        val penddingVal = (applicationContext.resources.displayMetrics.density * 5 + 0.5f).toInt()
-        floatWindow!!.setPadding(penddingVal, penddingVal, penddingVal, penddingVal)
-        floatWindow!!.text = ""
-        floatWindow!!.setTextColor(0xFFFFFFFF.toInt())
-        floatWindow!!.textSize = 9f
-        val typeface = ResourcesCompat.getFont(applicationContext, R.font.jetbrainsmono)
-        floatWindow!!.typeface = typeface
+        val view = TextView(this).apply {
+            setBackgroundColor(0x88000000.toInt())
+            val paddingPx = (applicationContext.resources.displayMetrics.density * 5 + 0.5f).toInt()
+            setPadding(paddingPx, paddingPx, paddingPx, paddingPx)
+            text = ""
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 9f
+            typeface = ResourcesCompat.getFont(applicationContext, R.font.jetbrainsmono)
+        }
 
         val windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        val layoutParams = WindowManager.LayoutParams()
-        layoutParams.type = when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            else -> WindowManager.LayoutParams.TYPE_SYSTEM_ALERT
+        val layoutParams = WindowManager.LayoutParams().apply {
+            type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            } else {
+                WindowManager.LayoutParams.TYPE_SYSTEM_ALERT
+            }
+            flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE +
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            format = PixelFormat.RGBA_8888
+            width = LinearLayout.LayoutParams.WRAP_CONTENT
+            height = LinearLayout.LayoutParams.WRAP_CONTENT
+            gravity = Gravity.TOP or Gravity.END
+            alpha = 0.6f
         }
-        layoutParams.flags =
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE + WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        layoutParams.format = PixelFormat.RGBA_8888
-        layoutParams.width = LinearLayout.LayoutParams.WRAP_CONTENT
-        layoutParams.height = LinearLayout.LayoutParams.WRAP_CONTENT
-        layoutParams.gravity = Gravity.TOP or Gravity.END
-        layoutParams.alpha = 0.6f
-        windowManager.addView(floatWindow, layoutParams)
+        windowManager.addView(view, layoutParams)
+        floatWindow = view
     }
 
     private fun destroyFloatWindow() {
+        val view = floatWindow ?: return
+        floatWindow = null
         val windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        windowManager.removeViewImmediate(floatWindow)
+        runCatching { windowManager.removeViewImmediate(view) }
     }
 
     @SuppressLint("DefaultLocale")
