@@ -267,336 +267,254 @@ class _SettingsPageState extends State<SettingsPage>
         ),
         const SizedBox(height: 12),
       ],
-      const _SectionHeader(title: '外观与液态玻璃'),
-      Card(
-        inert: true,
-        padding: const EdgeInsets.all(14),
-        child: ListenableBuilder(
-          listenable: widget.themeController,
-          builder: (context, _) => Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _SegmentOptionRow<LiquidGlassMode>(
-                glyph: AppGlyphs.glassLayer,
-                title: '液态玻璃档位',
-                options: LiquidGlassMode.values,
-                selected: widget.themeController.liquidGlassMode,
-                labelOf: (mode) => mode.label,
-                onSelected: (mode) => widget.themeController.setLiquidGlassMode(
-                  mode,
-                  widget.repository,
-                ),
+      ListenableBuilder(
+        listenable: widget.themeController,
+        builder: (context, _) => generateSection(
+          title: '外观与液态玻璃',
+          atTop: _statusNotice == null,
+          items: [
+            _OptionListItem<LiquidGlassMode>(
+              leading: const GlyphIcon(AppGlyphs.glassLayer),
+              title: '液态玻璃档位',
+              options: LiquidGlassMode.values,
+              value: widget.themeController.liquidGlassMode,
+              labelOf: (mode) => mode.label,
+              onChanged: (mode) => widget.themeController.setLiquidGlassMode(
+                mode,
+                widget.repository,
               ),
-              const SizedBox(height: 14),
-              _SegmentOptionRow<ThemeMode>(
-                glyph: AppGlyphs.appearance,
-                title: '外观模式',
-                options: ThemeMode.values,
-                selected: widget.themeController.themeMode,
-                labelOf: (mode) => mode.displayLabel,
-                onSelected: (mode) => widget.themeController.setThemeMode(
-                  mode,
-                  widget.repository,
-                ),
-              ),
-            ],
-          ),
+            ),
+            _OptionListItem<ThemeMode>(
+              leading: const GlyphIcon(AppGlyphs.appearance),
+              title: '外观模式',
+              options: ThemeMode.values,
+              value: widget.themeController.themeMode,
+              labelOf: (mode) => mode.displayLabel,
+              onChanged: (mode) =>
+                  widget.themeController.setThemeMode(mode, widget.repository),
+            ),
+          ],
         ),
       ),
-      const SizedBox(height: 16),
-      const _SectionHeader(title: '电流与测量'),
-      Card(
-        inert: true,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: ListRow(
-          padding: EdgeInsets.zero,
-          leading: GlyphIcon(
-            AppGlyphs.bolt,
-            size: 20,
-            color: AppSemanticColors.accentBlue(colorScheme),
+      generateSection(
+        title: '电流与测量',
+        items: [
+          DecorationListItem(
+            leading: GlyphIcon(
+              AppGlyphs.bolt,
+              size: 20,
+              color: AppSemanticColors.accentBlue(colorScheme),
+            ),
+            title: const Text('精准电流显示'),
+            subtitle: const Text('开启后以 mA / mW 展示实时采样值'),
+            trailing: Switch(
+              value: settings.preciseCurrent,
+              semanticLabel: '精准电流显示',
+              onChanged: (value) => unawaited(_togglePreciseCurrent(value)),
+            ),
           ),
-          title: const Text('精准电流显示'),
-          subtitle: const Text('开启后以 mA / mW 展示实时采样值'),
-          trailing: Switch(
-            value: settings.preciseCurrent,
-            semanticLabel: '精准电流显示',
-            onChanged: (value) => unawaited(_togglePreciseCurrent(value)),
+          DecorationListItem(
+            onPressed: () => unawaited(_openCurrentAdjust()),
+            leading: GlyphIcon(
+              AppGlyphs.tune,
+              size: 20,
+              color: AppSemanticColors.accentBlue(colorScheme),
+            ),
+            title: const Text('电流调整与校准'),
+            subtitle: const Text('适配不同设备的充放电电流正负号、单位及双电芯倍率'),
+            trailing: _StatusBadge(
+              label: settings.currentAdjusted ? '已校准' : '待校准',
+              highlighted: settings.currentAdjusted,
+            ),
           ),
-        ),
+        ],
       ),
-      const SizedBox(height: 10),
-      Card(
-        onPressed: () => unawaited(_openCurrentAdjust()),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: ListRow(
-          padding: EdgeInsets.zero,
-          leading: GlyphIcon(
-            AppGlyphs.tune,
-            size: 20,
-            color: AppSemanticColors.accentBlue(colorScheme),
+      generateSection(
+        title: '附加功能',
+        items: [
+          DecorationListItem(
+            leading: GlyphIcon(
+              AppGlyphs.monitor,
+              size: 20,
+              color: AppSemanticColors.accentBlue(colorScheme),
+            ),
+            title: const Text('实时悬浮窗监视器'),
+            subtitle: const Text('在屏幕上叠加显示实时功耗、电流与温度'),
+            trailing: Switch(
+              value: settings.floatMonitorRunning,
+              semanticLabel: '实时悬浮窗监视器',
+              onChanged: (_) => unawaited(_toggleFloatMonitor()),
+            ),
           ),
-          title: const Text('电流调整与校准'),
-          subtitle: const Text('适配不同设备的充放电电流正负号、单位及双电芯倍率'),
-          trailing: _StatusBadge(
-            label: settings.currentAdjusted ? '已校准' : '待校准',
-            highlighted: settings.currentAdjusted,
+          DecorationListItem(
+            onPressed: () =>
+                unawaited(widget.repository.openBatteryUsageSettings()),
+            leading: GlyphIcon(
+              AppGlyphs.consumption,
+              size: 20,
+              color: AppSemanticColors.cellularGreen(colorScheme),
+            ),
+            title: const Text('系统电池使用状况'),
+            subtitle: const Text('打开 Android 系统原生耗电详情页面'),
+            trailing: Text(
+              '打开',
+              style: AppTextStyle.caption1
+                  .of(context, emphasized: true)
+                  .copyWith(color: AppSemanticColors.accentBlue(colorScheme)),
+            ),
           ),
-        ),
+        ],
       ),
-      const SizedBox(height: 16),
-      const _SectionHeader(title: '附加功能'),
-      Card(
-        inert: true,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: ListRow(
-          padding: EdgeInsets.zero,
-          leading: GlyphIcon(
-            AppGlyphs.monitor,
-            size: 20,
-            color: AppSemanticColors.accentBlue(colorScheme),
+      generateSection(
+        title: '后台与权限',
+        items: [
+          DecorationListItem(
+            onPressed: () =>
+                unawaited(widget.repository.openAccessibilitySettings()),
+            leading: GlyphIcon(
+              AppGlyphs.shield,
+              size: 20,
+              color: settings.accessibilityEnabled
+                  ? AppSemanticColors.cellularGreen(colorScheme)
+                  : colorScheme.error,
+            ),
+            title: const Text('无障碍后台记录服务'),
+            subtitle: const Text('用于采集应用切换与充放电历史记录'),
+            trailing: _StatusBadge(
+              label: settings.accessibilityEnabled ? '运行中' : '未开启',
+              highlighted: settings.accessibilityEnabled,
+              isWarning: !settings.accessibilityEnabled,
+            ),
           ),
-          title: const Text('实时悬浮窗监视器'),
-          subtitle: const Text('在屏幕上叠加显示实时功耗、电流与温度'),
-          trailing: Switch(
-            value: settings.floatMonitorRunning,
-            semanticLabel: '实时悬浮窗监视器',
-            onChanged: (_) => unawaited(_toggleFloatMonitor()),
+          DecorationListItem(
+            onPressed: () =>
+                unawaited(widget.repository.openIgnoreBatteryOptimization()),
+            leading: GlyphIcon(
+              AppGlyphs.batteryOptimize,
+              size: 20,
+              color: AppSemanticColors.accentBlue(colorScheme),
+            ),
+            title: const Text('忽略电池优化'),
+            subtitle: const Text('减少系统后台冻结导致的历史记录中断'),
+            trailing: Text(
+              '前往',
+              style: AppTextStyle.caption1
+                  .of(context, emphasized: true)
+                  .copyWith(color: AppSemanticColors.accentBlue(colorScheme)),
+            ),
           ),
-        ),
+        ],
       ),
-      const SizedBox(height: 10),
-      Card(
-        onPressed: () =>
-            unawaited(widget.repository.openBatteryUsageSettings()),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: ListRow(
-          padding: EdgeInsets.zero,
-          leading: GlyphIcon(
-            AppGlyphs.consumption,
-            size: 20,
-            color: AppSemanticColors.cellularGreen(colorScheme),
+      generateSection(
+        title: '数据管理与关于',
+        items: [
+          DecorationListItem(
+            onPressed: () => unawaited(_confirmClearHistory()),
+            leading: GlyphIcon(
+              AppGlyphs.trash,
+              size: 20,
+              color: colorScheme.error,
+            ),
+            title: Text(
+              '清除全部历史数据',
+              style: AppTextStyle.body
+                  .of(context, emphasized: true)
+                  .copyWith(color: colorScheme.error),
+            ),
+            subtitle: const Text('清空本地电池采样数据库，保留校准设置'),
           ),
-          title: const Text('系统电池使用状况'),
-          subtitle: const Text('打开 Android 系统原生耗电详情页面'),
-          trailing: Text(
-            '打开',
-            style: AppTextStyle.caption1
-                .of(context, emphasized: true)
-                .copyWith(color: AppSemanticColors.accentBlue(colorScheme)),
+          DecorationListItem(
+            leading: GlyphIcon(
+              AppGlyphs.info,
+              size: 20,
+              color: colorScheme.onSurfaceVariant,
+            ),
+            title: const Text('版本信息'),
+            trailing: Text(
+              'v${settings.versionName} (${settings.versionCode})',
+              style: AppTextStyle.caption1
+                  .of(context)
+                  .copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+            ),
           ),
-        ),
-      ),
-      const SizedBox(height: 16),
-      const _SectionHeader(title: '后台与权限'),
-      Card(
-        onPressed: () =>
-            unawaited(widget.repository.openAccessibilitySettings()),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: ListRow(
-          padding: EdgeInsets.zero,
-          leading: GlyphIcon(
-            AppGlyphs.shield,
-            size: 20,
-            color: settings.accessibilityEnabled
-                ? AppSemanticColors.cellularGreen(colorScheme)
-                : colorScheme.error,
-          ),
-          title: const Text('无障碍后台记录服务'),
-          subtitle: const Text('用于采集应用切换与充放电历史记录'),
-          trailing: _StatusBadge(
-            label: settings.accessibilityEnabled ? '运行中' : '未开启',
-            highlighted: settings.accessibilityEnabled,
-            isWarning: !settings.accessibilityEnabled,
-          ),
-        ),
-      ),
-      const SizedBox(height: 10),
-      Card(
-        onPressed: () =>
-            unawaited(widget.repository.openIgnoreBatteryOptimization()),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: ListRow(
-          padding: EdgeInsets.zero,
-          leading: GlyphIcon(
-            AppGlyphs.batteryOptimize,
-            size: 20,
-            color: AppSemanticColors.accentBlue(colorScheme),
-          ),
-          title: const Text('忽略电池优化'),
-          subtitle: const Text('减少系统后台冻结导致的历史记录中断'),
-          trailing: Text(
-            '前往',
-            style: AppTextStyle.caption1
-                .of(context, emphasized: true)
-                .copyWith(color: AppSemanticColors.accentBlue(colorScheme)),
-          ),
-        ),
-      ),
-      const SizedBox(height: 16),
-      const _SectionHeader(title: '数据管理与关于'),
-      Card(
-        onPressed: () => unawaited(_confirmClearHistory()),
-        isError: true,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: ListRow(
-          padding: EdgeInsets.zero,
-          leading: GlyphIcon(
-            AppGlyphs.trash,
-            size: 20,
-            color: colorScheme.error,
-          ),
-          title: Text(
-            '清除全部历史数据',
-            style: AppTextStyle.body
-                .of(context, emphasized: true)
-                .copyWith(color: colorScheme.error),
-          ),
-          subtitle: const Text('清空本地电池采样数据库，保留校准设置'),
-        ),
-      ),
-      const SizedBox(height: 10),
-      Card(
-        inert: true,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: ListRow(
-          padding: EdgeInsets.zero,
-          leading: GlyphIcon(
-            AppGlyphs.info,
-            size: 20,
-            color: colorScheme.onSurfaceVariant,
-          ),
-          title: const Text('版本信息'),
-          trailing: Text(
-            'v${settings.versionName} (${settings.versionCode})',
-            style: AppTextStyle.caption1
-                .of(context)
-                .copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-          ),
-        ),
+        ],
       ),
     ];
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 8),
-      child: Text(
-        title,
-        style: AppTextStyle.subheadline
-            .of(context, emphasized: true)
-            .copyWith(color: colorScheme.primary),
-      ),
-    );
-  }
-}
-
-class _SegmentOptionRow<T> extends StatelessWidget {
-  const _SegmentOptionRow({
-    required this.glyph,
+class _OptionListItem<T> extends StatelessWidget {
+  const _OptionListItem({
+    required this.leading,
     required this.title,
     required this.options,
-    required this.selected,
+    required this.value,
     required this.labelOf,
-    required this.onSelected,
+    required this.onChanged,
   });
 
-  final Glyph glyph;
+  static const _buttonPadding = 8.0;
+  static const _pickerGlyphInset = 5.7;
+
+  final Widget leading;
   final String title;
   final List<T> options;
-  final T selected;
+  final T value;
   final String Function(T) labelOf;
-  final ValueChanged<T> onSelected;
+  final ValueChanged<T> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            GlyphIcon(
-              glyph,
-              size: 18,
-              color: AppSemanticColors.accentBlue(colorScheme),
+    final insets = context.listInsets;
+    PopupOpen? openMenu;
+    return DecorationListItem(
+      leading: leading,
+      title: Text(title),
+      contentPadding: EdgeInsetsDirectional.only(
+        start: insets.leading,
+        end: insets.trailing - _buttonPadding - _pickerGlyphInset,
+      ),
+      onPressed: () => openMenu?.call(),
+      trailing: PopupAnchor(
+        targetBuilder: (open) {
+          openMenu = open;
+          return TextButton(
+            onPressed: open,
+            style: ButtonStyle.from(
+              foregroundColor: context.colorScheme.onSurfaceVariant,
+              textStyle: context.listTitleStyle,
+              padding: const EdgeInsets.symmetric(horizontal: _buttonPadding),
             ),
-            const SizedBox(width: 8),
-            Text(
-              title,
-              style: AppTextStyle.subheadline
-                  .of(context, emphasized: true)
-                  .copyWith(color: colorScheme.onSurface),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            for (var i = 0; i < options.length; i++) ...[
-              if (i > 0) const SizedBox(width: 8),
-              Expanded(
-                child: _OptionChip(
-                  label: labelOf(options[i]),
-                  selected: options[i] == selected,
-                  onTap: () => onSelected(options[i]),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _OptionChip extends StatelessWidget {
-  const _OptionChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
-    return GestureDetector(
-      onTap: onTap,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: selected
-              ? colorScheme.primaryContainer
-              : colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(AppCorner.sm),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 9),
-          child: Center(
-            child: Text(
-              label,
-              style: AppTextStyle.caption1
-                  .of(context, emphasized: selected)
-                  .copyWith(
-                    color: selected
-                        ? colorScheme.onPrimaryContainer
-                        : colorScheme.onSurfaceVariant,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 4,
+              children: [
+                Flexible(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 160),
+                    child: PopupValueText(
+                      labelOf(value),
+                      alignment: AlignmentDirectional.centerEnd,
+                    ),
                   ),
+                ),
+                const GlyphIcon(Glyphs.picker),
+              ],
             ),
-          ),
+          );
+        },
+        popupBuilder: (_) => PopupMenu(
+          items: [
+            for (final option in options)
+              PopupMenuItem(
+                label: labelOf(option),
+                checked: option == value,
+                onPressed: () => onChanged(option),
+              ),
+          ],
         ),
       ),
     );

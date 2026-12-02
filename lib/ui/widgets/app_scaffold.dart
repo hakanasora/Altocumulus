@@ -12,6 +12,7 @@ class AppScaffold extends StatelessWidget {
     this.showBackButton = true,
     this.onBack,
     this.actions = const [],
+    this.headerMode,
     this.loading,
     this.headerListenable,
     this.headerBuilder,
@@ -30,6 +31,7 @@ class AppScaffold extends StatelessWidget {
   final bool showBackButton;
   final VoidCallback? onBack;
   final List<IconButtonData> actions;
+  final Object? headerMode;
   final ValueListenable<bool>? loading;
   final Listenable? headerListenable;
   final WidgetBuilder? headerBuilder;
@@ -43,10 +45,14 @@ class AppScaffold extends StatelessWidget {
 
   static final ValueListenable<bool> _idleLoading = ValueNotifier<bool>(false);
 
+  static final Listenable _idleHeader = Listenable.merge(const []);
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
-    final isCompact = ViewScope.isMobileOf(context);
+    final isCompact = ScaffoldSurface.of(context).isCompact;
+    final surfaceColor =
+        backgroundColor ?? SurfaceLevel.page.colorOf(colorScheme);
     final useGlass = LiquidGlassScope.of(context);
     final isPageActive = PageActivityScope.isActiveOf(context);
     final hasBack =
@@ -60,16 +66,10 @@ class AppScaffold extends StatelessWidget {
             ),
           )
         : null;
-    final effectiveLeading =
-        leading ??
-        (backButton == null
-            ? null
-            : (isPageActive
-                  ? BarItemPresence(child: backButton)
-                  : backButton));
+    final button = leading ?? backButton;
 
     return PrismScaffold(
-      backgroundColor: backgroundColor ?? colorScheme.surfaceContainerLow,
+      backgroundColor: surfaceColor,
       resizeToAvoidBottomInset: resizeToAvoidBottomInset,
       headerListenable: headerListenable,
       headerBuilder: headerBuilder,
@@ -79,39 +79,112 @@ class AppScaffold extends StatelessWidget {
       footActions: footActions,
       bar: ScaffoldBar(
         isCompact: isCompact,
-        listenable: headerListenable ?? Listenable.merge(const []),
+        backgroundColor: surfaceColor,
+        listenable: headerListenable ?? _idleHeader,
         loading: loading ?? _idleLoading,
-        builder: (context) => TonalButtonTheme(
-          glass: useGlass,
-          child: AppBar(
-            leading: effectiveLeading,
-            title: title,
-            centerTitle: centerTitle,
-            actions: _buildActions(actions, useGlass, liftPresence: isPageActive),
-          ),
-        ),
+        builder: (context) {
+          final titleStyle = isCompact || hasBack
+              ? AppTextStyle.headline
+              : AppTextStyle.pageTitle;
+          final titleContent = _transition(
+            context,
+            title,
+            AlignmentDirectional.centerStart,
+          );
+          final actionsContent = _buildActions();
+          return TonalButtonTheme(
+            glass: useGlass,
+            child: AppBar(
+              clipBehavior: Clip.none,
+              toolbarHeight: isCompact ? sheetToolbarHeight : null,
+              leading: button == null
+                  ? null
+                  : Center(
+                      child: isPageActive
+                          ? BarItemPresence(child: ElasticPress(child: button))
+                          : ElasticPress(child: button),
+                    ),
+              title: isPageActive
+                  ? BarItemPresence.title(child: titleContent)
+                  : titleContent,
+              titleSpacing: button == null ? null : 0,
+              titleTextStyle: titleStyle.of(context),
+              centerTitle: centerTitle,
+              actions: actionsContent.isEmpty
+                  ? const []
+                  : [
+                      if (isPageActive)
+                        BarItemPresence(
+                          child: _transition(
+                            context,
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: actionsContent,
+                            ),
+                            AlignmentDirectional.centerEnd,
+                          ),
+                        )
+                      else
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: actionsContent,
+                        ),
+                    ],
+            ),
+          );
+        },
       ),
       body: body,
     );
   }
 
-  List<Widget> _buildActions(
-    List<IconButtonData> items,
-    bool useGlass, {
-    required bool liftPresence,
-  }) {
-    if (items.isEmpty) {
-      return const [];
-    }
-    final Widget child;
-    if (items.length == 1) {
-      child = AppBarActionButton(data: items.first);
-    } else {
-      final group = TonalButtonGroup(
-        children: [for (final item in items) AppBarActionButton(data: item)],
-      );
-      child = useGlass ? LiquidGlassGroup(child: group) : group;
-    }
-    return [liftPresence ? BarItemPresence(child: child) : child];
+  List<Widget> _buildActions() {
+    if (actions.isEmpty) return const [];
+    final groupedCount = actions.length >= 2 ? 2 : 0;
+    return genActions([
+      if (groupedCount != 0)
+        TonalButtonGroup(
+          children: [
+            for (final item in actions.take(groupedCount))
+              AppBarActionButton(data: item),
+          ],
+        ),
+      for (final item in actions.skip(groupedCount))
+        ElasticPress(child: AppBarActionButton(data: item)),
+    ], edge: AppBarActionEdge.container);
+  }
+
+  Widget _transition(
+    BuildContext context,
+    Widget child,
+    AlignmentGeometry alignment,
+  ) {
+    if (headerMode == null) return child;
+    return AnimatedSwitcher(
+      duration: context.motionDuration(const Duration(milliseconds: 220)),
+      switchInCurve: const Interval(0.30, 1, curve: Curves.easeOutCubic),
+      switchOutCurve: const Interval(0.70, 1, curve: Curves.easeInCubic),
+      layoutBuilder: (current, previous) => Stack(
+        alignment: alignment,
+        clipBehavior: Clip.none,
+        children: [
+          for (final widget in previous)
+            ExcludeFocus(
+              child: ExcludeSemantics(child: IgnorePointer(child: widget)),
+            ),
+          ?current,
+        ],
+      ),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: animation.drive(
+            Tween(begin: const Offset(0, -0.15), end: Offset.zero),
+          ),
+          child: child,
+        ),
+      ),
+      child: KeyedSubtree(key: ValueKey(headerMode), child: child),
+    );
   }
 }

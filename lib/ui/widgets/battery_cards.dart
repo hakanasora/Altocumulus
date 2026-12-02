@@ -150,7 +150,9 @@ class BatteryHealthCard extends StatelessWidget {
     final estimatingMah = (health.estimatingCapacity / 3.85).round();
     final chargedMah = (health.totalChargedCapacity / 3.85).round();
     final healthPercent = designCapacity > 0 && estimatingMah > 0
-        ? (estimatingMah * 100 / designCapacity).clamp(0, 200).toStringAsFixed(1)
+        ? (estimatingMah * 100 / designCapacity)
+              .clamp(0, 200)
+              .toStringAsFixed(1)
         : null;
 
     return Card(
@@ -173,7 +175,9 @@ class BatteryHealthCard extends StatelessWidget {
                   '$healthPercent%',
                   style: AppTextStyle.headline
                       .of(context, emphasized: true)
-                      .copyWith(color: AppSemanticColors.accentBlue(colorScheme)),
+                      .copyWith(
+                        color: AppSemanticColors.accentBlue(colorScheme),
+                      ),
                 ),
             ],
           ),
@@ -203,10 +207,7 @@ class BatteryHealthCard extends StatelessWidget {
           _HealthMetricRow(label: '系统电池状态', value: health.device.healthText),
           _HealthMetricRow(label: '电池技术', value: health.device.technology),
           if (health.device.cycles > 0)
-            _HealthMetricRow(
-              label: '系统循环次数',
-              value: '${health.device.cycles}',
-            ),
+            _HealthMetricRow(label: '系统循环次数', value: '${health.device.cycles}'),
         ],
       ),
     );
@@ -245,6 +246,40 @@ class _HealthMetricRow extends StatelessWidget {
   }
 }
 
+class AppUsageSliverSection extends StatelessWidget {
+  const AppUsageSliverSection({
+    super.key,
+    required this.analysis,
+    required this.resolvedIconPaths,
+  });
+
+  final PowerConsumptionAnalysisDto analysis;
+  final Map<String, String> resolvedIconPaths;
+
+  @override
+  Widget build(BuildContext context) {
+    const title = '应用耗电详情';
+    if (analysis.appEntries.isEmpty) {
+      return SliverToBoxAdapter(
+        child: generateSection(
+          title: title,
+          items: const [DecorationListItem(title: Text('暂无应用耗电数据'))],
+        ),
+      );
+    }
+    return generateSliverSection(
+      title: title,
+      items: analysis.appEntries,
+      itemBuilder: (entry) => AppUsageTile(
+        key: ValueKey(entry.packageName),
+        entry: entry,
+        screenOn: analysis.screenOn,
+        resolvedIconPath: resolvedIconPaths[entry.packageName],
+      ),
+    );
+  }
+}
+
 class AppUsageTile extends StatefulWidget {
   const AppUsageTile({
     super.key,
@@ -278,100 +313,107 @@ class _AppUsageTileState extends State<AppUsageTile> {
       widget.screenOn.usedPercentage,
     );
 
-    return Card(
-      onPressed: () => setState(() => _expanded = !_expanded),
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              _AppIconBox(iconPath: iconPath),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    return Semantics(
+      expanded: _expanded,
+      child: DecorationListItem(
+        onPressed: () => setState(() => _expanded = !_expanded),
+        minVerticalPadding: 12,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                _AppIconBox(iconPath: iconPath),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        entry.displayName,
+                        style: AppTextStyle.subheadline
+                            .of(context, emphasized: true)
+                            .copyWith(color: colorScheme.onSurface),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '使用时间: ${formatDuration(report.duration)}',
+                        style: AppTextStyle.caption1
+                            .of(context)
+                            .copyWith(color: colorScheme.onSurfaceVariant),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      entry.displayName,
+                      usagePercent,
                       style: AppTextStyle.subheadline
                           .of(context, emphasized: true)
-                          .copyWith(color: colorScheme.onSurface),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                          .copyWith(
+                            color: AppSemanticColors.accentBlue(colorScheme),
+                          ),
                     ),
-                    const SizedBox(height: 3),
                     Text(
-                      '使用时间: ${formatDuration(report.duration)}',
+                      '${report.averagePower}mW · ${report.averageTemperature}°C',
                       style: AppTextStyle.caption1
                           .of(context)
                           .copyWith(color: colorScheme.onSurfaceVariant),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    usagePercent,
-                    style: AppTextStyle.subheadline
-                        .of(context, emphasized: true)
-                        .copyWith(color: AppSemanticColors.accentBlue(colorScheme)),
-                  ),
-                  Text(
-                    '${report.averagePower}mW · ${report.averageTemperature}°C',
-                    style: AppTextStyle.caption1
-                        .of(context)
-                        .copyWith(color: colorScheme.onSurfaceVariant),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          AnimatedSize(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            child: _expanded
-                ? Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        MultiLineChart(
-                          series0: report.powerDataPoints,
-                          series1: report.temperatureDataPoints,
-                          line0Color: AppSemanticColors.accentBlue(colorScheme),
-                          line1Color: AppSemanticColors.accentSecondarySeries(
-                            colorScheme,
+              ],
+            ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              child: _expanded
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          MultiLineChart(
+                            series0: report.powerDataPoints,
+                            series1: report.temperatureDataPoints,
+                            line0Color: AppSemanticColors.accentBlue(
+                              colorScheme,
+                            ),
+                            line1Color: AppSemanticColors.accentSecondarySeries(
+                              colorScheme,
+                            ),
+                            line0Title: '功率(W)',
+                            line1Title: '温度(°C)',
+                            height: 128,
                           ),
-                          line0Title: '功率(W)',
-                          line1Title: '温度(°C)',
-                          height: 128,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          '最高功耗: ${report.maxPower} mW, 平均功耗: ${report.averagePower} mW',
-                          style: AppTextStyle.caption1
-                              .of(context)
-                              .copyWith(color: colorScheme.onSurfaceVariant),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '最高温度: ${report.maxTemperature} °C, 平均温度: ${report.averageTemperature} °C',
-                          style: AppTextStyle.caption1
-                              .of(context)
-                              .copyWith(color: colorScheme.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                  )
-                : const SizedBox.shrink(),
-          ),
-        ],
+                          const SizedBox(height: 8),
+                          Text(
+                            '最高功耗: ${report.maxPower} mW, 平均功耗: ${report.averagePower} mW',
+                            style: AppTextStyle.caption1
+                                .of(context)
+                                .copyWith(color: colorScheme.onSurfaceVariant),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '最高温度: ${report.maxTemperature} °C, 平均温度: ${report.averageTemperature} °C',
+                            style: AppTextStyle.caption1
+                                .of(context)
+                                .copyWith(color: colorScheme.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -389,7 +431,9 @@ class _AppIconBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final hasFile =
-        iconPath != null && iconPath!.isNotEmpty && File(iconPath!).existsSync();
+        iconPath != null &&
+        iconPath!.isNotEmpty &&
+        File(iconPath!).existsSync();
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppCorner.md),
       child: Container(
@@ -499,8 +543,9 @@ class SectionMessageCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
-    final accentColor =
-        isWarning ? colorScheme.error : AppSemanticColors.accentBlue(colorScheme);
+    final accentColor = isWarning
+        ? colorScheme.error
+        : AppSemanticColors.accentBlue(colorScheme);
 
     return Card(
       inert: true,
@@ -510,11 +555,7 @@ class SectionMessageCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           if (glyph != null) ...[
-            GlyphIcon(
-              glyph ?? AppGlyphs.warning,
-              size: 20,
-              color: accentColor,
-            ),
+            GlyphIcon(glyph ?? AppGlyphs.warning, size: 20, color: accentColor),
             const SizedBox(width: 12),
           ],
           Expanded(
@@ -541,10 +582,7 @@ class SectionMessageCard extends StatelessWidget {
           ),
           if (actionLabel != null && onAction != null) ...[
             const SizedBox(width: 10),
-            FilledButton(
-              onPressed: onAction,
-              child: Text(actionLabel!),
-            ),
+            FilledButton(onPressed: onAction, child: Text(actionLabel!)),
           ],
         ],
       ),

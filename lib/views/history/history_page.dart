@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
@@ -22,12 +24,20 @@ class HistoryPage extends StatefulWidget {
   State<HistoryPage> createState() => _HistoryPageState();
 }
 
-class _HistoryPageState extends State<HistoryPage> {
+class _HistoryPageState extends State<HistoryPage>
+    with SingleTickerProviderStateMixin {
   static const int _pageSize = 40;
   static const double _loadMoreThresholdPx = 320;
 
   final ValueNotifier<bool> _loadingNotifier = ValueNotifier<bool>(false);
   final ScrollController _scrollController = ScrollController();
+  late final AnimationController _selectionProgress = AnimationController(
+    vsync: this,
+  );
+  static final _selectionSpring = SpringDescription.withDampingRatio(
+    mass: 1,
+    stiffness: 400,
+  );
   final Map<String, DeletedSessionKeyDto> _selectedKeys =
       <String, DeletedSessionKeyDto>{};
 
@@ -37,7 +47,6 @@ class _HistoryPageState extends State<HistoryPage> {
   HistoryRefreshStatusDto _refreshStatus = HistoryRefreshStatusDto.fresh;
   HistoryFilterTierDto _filterTier = HistoryFilterTierDto.off;
   bool _hideWirelessCharging = false;
-  bool _isFilteringActive = false;
   int _hiddenCount = 0;
   bool _hasMore = false;
   int? _nextOffset;
@@ -102,6 +111,7 @@ class _HistoryPageState extends State<HistoryPage> {
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _loadingNotifier.dispose();
+    _selectionProgress.dispose();
     super.dispose();
   }
 
@@ -157,7 +167,6 @@ class _HistoryPageState extends State<HistoryPage> {
         _refreshStatus = result.refreshStatus;
         _filterTier = result.filterTier;
         _hideWirelessCharging = result.hideWirelessCharging;
-        _isFilteringActive = result.isFilteringActive;
         _hiddenCount = result.hiddenCount;
         _hasMore = result.hasMore;
         _nextOffset = result.nextOffset;
@@ -219,7 +228,6 @@ class _HistoryPageState extends State<HistoryPage> {
         _refreshStatus = result.refreshStatus;
         _filterTier = result.filterTier;
         _hideWirelessCharging = result.hideWirelessCharging;
-        _isFilteringActive = result.isFilteringActive;
         _hiddenCount = result.hiddenCount;
         _hasMore = result.hasMore;
         _nextOffset = result.nextOffset;
@@ -249,8 +257,6 @@ class _HistoryPageState extends State<HistoryPage> {
     setState(() {
       _filterTier = tier;
       _hideWirelessCharging = hideWirelessCharging;
-      _isFilteringActive =
-          tier != HistoryFilterTierDto.off || hideWirelessCharging;
     });
     try {
       await widget.repository.setHistoryFilter(
@@ -268,8 +274,6 @@ class _HistoryPageState extends State<HistoryPage> {
       setState(() {
         _filterTier = previousTier;
         _hideWirelessCharging = previousHideWireless;
-        _isFilteringActive =
-            previousTier != HistoryFilterTierDto.off || previousHideWireless;
         _refreshStatus = HistoryRefreshStatusDto.refreshFailed;
       });
     }
@@ -283,13 +287,41 @@ class _HistoryPageState extends State<HistoryPage> {
     _selectedKeys.removeWhere((id, _) => !validIds.contains(id));
   }
 
+  void _animateSelection() {
+    final target = _selectionActive ? 1.0 : 0.0;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _selectionProgress.value = target;
+      return;
+    }
+    unawaited(
+      _selectionProgress
+          .animateWith(
+            SpringSimulation(
+              _selectionSpring,
+              _selectionProgress.value,
+              target,
+              _selectionProgress.velocity,
+              snapToEnd: true,
+            ),
+          )
+          .then((_) {
+            if (mounted && !_selectionActive) setState(() {});
+          }),
+    );
+  }
+
   void _enterSelectionWithRow(HistorySessionRowDto row) {
     final id = _rowId(row.key);
+    final entering = !_selectionActive;
     setState(() {
       _selectionMode = true;
       _deleteErrorMessage = null;
       _selectedKeys[id] = row.key;
     });
+    if (entering) {
+      unawaited(HapticFeedback.selectionClick());
+      _animateSelection();
+    }
   }
 
   void _toggleRowSelection(HistorySessionRowDto row) {
@@ -346,6 +378,7 @@ class _HistoryPageState extends State<HistoryPage> {
       _selectedKeys.clear();
       _deleteErrorMessage = null;
     });
+    _animateSelection();
   }
 
   Future<void> _confirmAndDeleteSelected() async {
@@ -407,6 +440,7 @@ class _HistoryPageState extends State<HistoryPage> {
         _selectedKeys.clear();
         _deleteErrorMessage = null;
       });
+      _animateSelection();
       _syncLoadingIndicator();
       await _loadPageZero(forceRefresh: false, resetScroll: false);
     } catch (_) {
@@ -490,7 +524,6 @@ class _HistoryPageState extends State<HistoryPage> {
     final filterAction = IconButtonData(
       glyph: AppGlyphs.filter,
       tooltip: '筛选',
-      isSelected: _isFilteringActive,
       onPressed: null,
       menuItems: _buildFilterMenuItems,
     );
@@ -512,7 +545,6 @@ class _HistoryPageState extends State<HistoryPage> {
       IconButtonData(
         glyph: AppGlyphs.selectAll,
         tooltip: allSelected ? '取消全选' : '全选',
-        isSelected: allSelected,
         onPressed: _items.isEmpty ? null : _toggleSelectAll,
       ),
       filterAction,
@@ -524,26 +556,40 @@ class _HistoryPageState extends State<HistoryPage> {
     final horizontalInset = context.listInsets.margin;
     final topPadding = context.contentTopPadding;
     final bottomPadding = context.bottomInset + 20;
-    final isPageActive = PageActivityScope.isActiveOf(context);
-    final closeSelectionButton = _selectionActive
-        ? AppBarActionButton(
-            data: IconButtonData(
-              glyph: Glyphs.close,
-              tooltip: '取消选择',
-              onPressed: _exitSelection,
-            ),
-          )
-        : null;
-
     final scaffold = AppScaffold(
-      title: Text(_selectionActive ? '已选择 ${_selectedKeys.length} 项' : '历史'),
+      title: _selectionActive
+          ? FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text('已选择 ${_selectedKeys.length} 项'),
+            )
+          : const Text('历史'),
       showBackButton: false,
       loading: _loadingNotifier,
-      leading: closeSelectionButton == null
-          ? null
-          : (isPageActive
-                ? BarItemPresence(child: closeSelectionButton)
-                : closeSelectionButton),
+      headerMode: _selectionActive,
+      leading: _selectionActive || _selectionProgress.value > 0
+          ? ExcludeSemantics(
+              excluding: !_selectionActive,
+              child: IgnorePointer(
+                ignoring: !_selectionActive,
+                child: FadeTransition(
+                  opacity: _selectionProgress,
+                  child: SlideTransition(
+                    position: _selectionProgress.drive(
+                      Tween(begin: const Offset(-0.20, 0), end: Offset.zero),
+                    ),
+                    child: AppBarActionButton(
+                      data: IconButtonData(
+                        glyph: Glyphs.close,
+                        tooltip: '取消选择',
+                        onPressed: _exitSelection,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            )
+          : null,
       actions: _buildActions(),
       body: CustomScrollView(
         controller: _scrollController,
@@ -561,10 +607,19 @@ class _HistoryPageState extends State<HistoryPage> {
       ),
     );
 
-    if (!_selectionActive) {
-      return scaffold;
-    }
-    return BackLayerScope(onBack: _exitSelection, child: scaffold);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        scaffold,
+        if (_selectionActive)
+          Positioned(
+            child: BackLayerScope(
+              onBack: _exitSelection,
+              child: const SizedBox.shrink(),
+            ),
+          ),
+      ],
+    );
   }
 
   List<Widget> _buildBodyItems(BuildContext context) {
@@ -678,13 +733,25 @@ class _HistoryPageState extends State<HistoryPage> {
                       .copyWith(color: colorScheme.primary),
                 ),
               ),
-              if (_selectionActive)
-                Checkbox(
-                  value: allDaySelected,
-                  isCircle: true,
-                  onChanged: (_) =>
-                      _toggleDaySelection(group.rows, !allDaySelected),
+              ExcludeSemantics(
+                excluding: !_selectionActive,
+                child: IgnorePointer(
+                  ignoring: !_selectionActive,
+                  child: FadeTransition(
+                    opacity: _selectionProgress,
+                    child: TextButton(
+                      style: ButtonStyle.from(
+                        backgroundColor: colorScheme.surfaceContainerHigh,
+                        foregroundColor: colorScheme.onSurfaceVariant,
+                        shape: const StadiumBorder(),
+                      ),
+                      onPressed: () =>
+                          _toggleDaySelection(group.rows, !allDaySelected),
+                      child: Text(allDaySelected ? '取消全选' : '全选'),
+                    ),
+                  ),
                 ),
+              ),
             ],
           ),
         ),
@@ -698,7 +765,9 @@ class _HistoryPageState extends State<HistoryPage> {
         }
         children.add(
           _HistorySessionCard(
+            key: ValueKey(_rowId(row.key)),
             row: row,
+            selectionProgress: _selectionProgress,
             selectionActive: _selectionActive,
             selected: selected,
             onTap: () => _handleRowTap(row),
@@ -785,7 +854,9 @@ class _DayGroup {
 
 class _HistorySessionCard extends StatelessWidget {
   const _HistorySessionCard({
+    super.key,
     required this.row,
+    required this.selectionProgress,
     required this.selectionActive,
     required this.selected,
     required this.onTap,
@@ -794,6 +865,7 @@ class _HistorySessionCard extends StatelessWidget {
   });
 
   final HistorySessionRowDto row;
+  final Animation<double> selectionProgress;
   final bool selectionActive;
   final bool selected;
   final VoidCallback onTap;
@@ -805,93 +877,121 @@ class _HistorySessionCard extends StatelessWidget {
     final colorScheme = context.colorScheme;
     final isWireless = row.chargeSource == ChargeSourceDto.wireless;
 
-    return GestureDetector(
-      onLongPress: onLongPress,
-      child: Card(
-        isSelected: selected,
-        onPressed: onTap,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Row(
+    final secondaryStyle = AppTextStyle.caption1
+        .of(context)
+        .copyWith(color: colorScheme.onSurfaceVariant);
+    final start = AlignmentDirectional.centerStart.resolve(
+      Directionality.of(context),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        if (width <= 0) return const SizedBox.shrink();
+        final slot = math.min(36.0, width);
+        return Stack(
+          alignment: AlignmentDirectional.centerEnd,
           children: [
-            HistoryLevelBadge(
-              kind: row.ref.kind,
-              firstPercentage: row.firstPercentage,
-              lastPercentage: row.lastPercentage,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+            AnimatedBuilder(
+              animation: selectionProgress,
+              builder: (_, child) => Transform.scale(
+                scale: (width - slot * selectionProgress.value) / width,
+                alignment: start,
+                child: child,
+              ),
+              child: GestureDetector(
+                onLongPress: onLongPress,
+                child: Card(
+                  isSelected: selected,
+                  onPressed: onTap,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  child: Row(
                     children: [
-                      Flexible(
-                        child: Text(
-                          row.title,
-                          style: AppTextStyle.subheadline
-                              .of(context, emphasized: true)
-                              .copyWith(color: colorScheme.onSurface),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  row.title,
+                                  style: AppTextStyle.subheadline.of(
+                                    context,
+                                    emphasized: true,
+                                  ),
+                                ),
+                                HistoryLevelBadge(
+                                  kind: row.ref.kind,
+                                  firstPercentage: row.firstPercentage,
+                                  lastPercentage: row.lastPercentage,
+                                  compact: true,
+                                ),
+                                if (isWireless) const _WirelessBadge(),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(row.timeRange, style: secondaryStyle),
+                          ],
                         ),
                       ),
-                      if (isWireless) ...[
-                        const SizedBox(width: 6),
-                        const _WirelessBadge(),
-                      ],
+                      const SizedBox(width: 8),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: width / 3),
+                        child: Text(row.durationText, style: secondaryStyle),
+                      ),
+                      const SizedBox(width: 4),
+                      FadeTransition(
+                        opacity: ReverseAnimation(selectionProgress),
+                        child: GlyphIcon(
+                          Glyphs.chevronForward,
+                          size: 16,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          row.timeRange,
-                          style: AppTextStyle.caption1
-                              .of(context)
-                              .copyWith(color: colorScheme.onSurfaceVariant),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 5),
-                        child: Text(
-                          '·',
-                          style: AppTextStyle.caption1
-                              .of(context)
-                              .copyWith(color: colorScheme.onSurfaceVariant),
-                        ),
-                      ),
-                      Text(
-                        row.durationText,
-                        style: AppTextStyle.caption1
-                            .of(context)
-                            .copyWith(color: colorScheme.onSurfaceVariant),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ],
+                ),
               ),
             ),
-            const SizedBox(width: 8),
-            if (selectionActive)
-              Checkbox(
-                value: selected,
-                isCircle: true,
-                onChanged: (_) => onToggleSelect(),
-              )
-            else
-              GlyphIcon(
-                Glyphs.chevronForward,
-                size: 16,
-                color: colorScheme.onSurfaceVariant,
+            PositionedDirectional(
+              end: 0,
+              child: ExcludeSemantics(
+                excluding: !selectionActive,
+                child: IgnorePointer(
+                  ignoring: !selectionActive,
+                  child: FadeTransition(
+                    opacity: selectionProgress,
+                    child: SlideTransition(
+                      position: selectionProgress.drive(
+                        Tween(begin: const Offset(0.28, 0), end: Offset.zero),
+                      ),
+                      textDirection: Directionality.of(context),
+                      child: ScaleTransition(
+                        scale: selectionProgress.drive(
+                          Tween(begin: 0.85, end: 1.0),
+                        ),
+                        child: SizedBox(
+                          width: slot,
+                          child: Checkbox(
+                            value: selected,
+                            isCircle: true,
+                            onChanged: (_) => onToggleSelect(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
+            ),
           ],
-        ),
-      ),
+        );
+      },
     );
   }
 }

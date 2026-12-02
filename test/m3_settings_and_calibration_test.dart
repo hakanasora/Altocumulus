@@ -204,11 +204,17 @@ void main() {
 
       expect(find.text('液态玻璃档位'), findsOneWidget);
 
+      expect(find.text('标准'), findsNothing);
+      await tester.tap(find.text('液态玻璃档位'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('标准'));
       await tester.pumpAndSettle();
       expect(repo.savedGlass, 'standard');
       expect(themeController.liquidGlassMode, LiquidGlassMode.standard);
 
+      expect(find.text('深色'), findsNothing);
+      await tester.tap(find.text('外观模式'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('深色'));
       await tester.pumpAndSettle();
       expect(repo.savedTheme, 'dark');
@@ -222,6 +228,8 @@ void main() {
       );
       expect(find.text('v2.0.0 (200000)'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('清除全部历史数据'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('清除全部历史数据'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('清除'));
@@ -236,7 +244,11 @@ void main() {
       await tester.tap(find.text('电流调整与校准'));
       await tester.pumpAndSettle();
       expect(find.text('-520000 µA'), findsOneWidget);
+      expect(find.widgetWithText(ListHeader, '校准参数'), findsOneWidget);
+      expect(find.byType(Switch), findsNWidgets(3));
 
+      await tester.ensureVisible(find.text('自动校准电流参数'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('自动校准电流参数'));
       await tester.pumpAndSettle();
       expect(repo.autoAdjustCalls, 1);

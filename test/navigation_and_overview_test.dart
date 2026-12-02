@@ -157,7 +157,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('84%'), findsOneWidget);
-      expect(find.text('最近 24 小时电量变化'), findsOneWidget);
+      expect(find.text('耗电分析'), findsOneWidget);
 
       // Pump 1s while Overview tab is active -> live poll increments and updates without backdrop snapshot rebuilds.
       LiquidGlassHost.debugCaptures = 0;

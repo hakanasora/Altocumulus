@@ -95,7 +95,6 @@ class _PowerConsumptionPageState extends State<PowerConsumptionPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
     final horizontalInset = context.listInsets.margin;
     final topPadding = context.contentTopPadding;
     final bottomPadding = context.bottomInset + 20;
@@ -112,14 +111,14 @@ class _PowerConsumptionPageState extends State<PowerConsumptionPage> {
               horizontalInset,
               bottomPadding,
             ),
-            sliver: _buildContentSliver(context, colorScheme),
+            sliver: _buildContentSliver(),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildContentSliver(BuildContext context, ColorScheme colorScheme) {
+  Widget _buildContentSliver() {
     final data = _data;
     if (_errorMessage != null && data == null) {
       return SliverToBoxAdapter(
@@ -143,46 +142,19 @@ class _PowerConsumptionPageState extends State<PowerConsumptionPage> {
       );
     }
 
-    final entries = data.appEntries;
-    return SliverList.builder(
-      itemCount: entries.isEmpty ? 3 : entries.length + 2,
-      itemBuilder: (context, index) {
-        if (index == 0) {
-          return PowerStatsGrid(
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: PowerStatsGrid(
             screenOn: data.screenOn,
             screenOff: data.screenOff,
-          );
-        }
-        if (index == 1) {
-          return Padding(
-            padding: const EdgeInsets.only(top: 16, bottom: 10),
-            child: Text(
-              '应用耗电详情',
-              style: AppTextStyle.subheadline
-                  .of(context, emphasized: true)
-                  .copyWith(color: colorScheme.onSurface),
-            ),
-          );
-        }
-        if (entries.isEmpty) {
-          return const Card(
-            inert: true,
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 28),
-            child: Center(child: Text('暂无应用耗电数据')),
-          );
-        }
-        final entry = entries[index - 2];
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: index - 2 == entries.length - 1 ? 0 : 10,
           ),
-          child: AppUsageTile(
-            entry: entry,
-            screenOn: data.screenOn,
-            resolvedIconPath: _resolvedIcons[entry.packageName],
-          ),
-        );
-      },
+        ),
+        AppUsageSliverSection(
+          analysis: data,
+          resolvedIconPaths: _resolvedIcons,
+        ),
+      ],
     );
   }
 }

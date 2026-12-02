@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:prism_ui/prism_ui.dart';
@@ -89,7 +90,17 @@ class _AltocumulusAppState extends State<AltocumulusApp> {
           return ViewScope(
             size: size,
             isMobile: size.width < 600,
-            child: child!,
+            child: AnnotatedRegion<SystemUiOverlayStyle>(
+              value: SystemUiOverlayStyle(
+                systemNavigationBarColor: const Color(0x00000000),
+                systemNavigationBarContrastEnforced: false,
+                systemNavigationBarIconBrightness:
+                    context.colorScheme.brightness == Brightness.dark
+                    ? Brightness.light
+                    : Brightness.dark,
+              ),
+              child: child!,
+            ),
           );
         },
         home: HomeShell(

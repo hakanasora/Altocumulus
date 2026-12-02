@@ -160,10 +160,14 @@ class _CurrentAdjustPageState extends State<CurrentAdjustPage>
                     return _CalibrationControls(
                       data: data,
                       onSetReverse: (v) => unawaited(
-                        _runMutation(() => widget.repository.setCurrentReverse(v)),
+                        _runMutation(
+                          () => widget.repository.setCurrentReverse(v),
+                        ),
                       ),
                       onSetUnitUA: (v) => unawaited(
-                        _runMutation(() => widget.repository.setCurrentUnitUA(v)),
+                        _runMutation(
+                          () => widget.repository.setCurrentUnitUA(v),
+                        ),
                       ),
                       onSetDualBattery: (v) => unawaited(
                         _runMutation(() => widget.repository.setDualBattery(v)),
@@ -207,9 +211,10 @@ class _CalibrationReadout extends StatelessWidget {
               .copyWith(color: colorScheme.onSurfaceVariant),
         ),
         const SizedBox(height: 6),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
+        Wrap(
+          spacing: 10,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
               '${current.batteryCurrent} $unit',
@@ -220,7 +225,6 @@ class _CalibrationReadout extends StatelessWidget {
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
             ),
-            const SizedBox(width: 10),
             Text(
               batteryStatusLabel(current.batteryStatus),
               style: AppTextStyle.subheadline
@@ -266,66 +270,56 @@ class _CalibrationControls extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Card(
-          inert: true,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Column(
-            children: [
-              ListRow(
-                padding: EdgeInsets.zero,
-                leading: GlyphIcon(
-                  AppGlyphs.reverse,
-                  size: 20,
-                  color: AppSemanticColors.accentBlue(colorScheme),
-                ),
-                title: const Text('电流符号反转'),
-                subtitle: const Text('当充电显示负值或放电显示正值时开启'),
-                trailing: Switch(
-                  value: data.currentReverse,
-                  semanticLabel: '电流符号反转',
-                  onChanged: onSetReverse,
-                ),
+        generateSection(
+          title: '校准参数',
+          atTop: true,
+          items: [
+            DecorationListItem(
+              leading: GlyphIcon(
+                AppGlyphs.reverse,
+                size: 20,
+                color: AppSemanticColors.accentBlue(colorScheme),
               ),
-              const SizedBox(height: 10),
-              ListRow(
-                padding: EdgeInsets.zero,
-                leading: GlyphIcon(
-                  AppGlyphs.swap,
-                  size: 20,
-                  color: AppSemanticColors.accentBlue(colorScheme),
-                ),
-                title: const Text('系统以微安 (uA) 上报'),
-                subtitle: const Text('当读数放大 1000 倍（数万以上）时开启'),
-                trailing: Switch(
-                  value: data.currentUnitUA,
-                  semanticLabel: '系统以微安上报',
-                  onChanged: onSetUnitUA,
-                ),
+              title: const Text('电流符号反转'),
+              subtitle: const Text('当充电显示负值或放电显示正值时开启'),
+              trailing: Switch(
+                value: data.currentReverse,
+                semanticLabel: '电流符号反转',
+                onChanged: onSetReverse,
               ),
-              const SizedBox(height: 10),
-              ListRow(
-                padding: EdgeInsets.zero,
-                leading: GlyphIcon(
-                  AppGlyphs.dualCell,
-                  size: 20,
-                  color: AppSemanticColors.accentBlue(colorScheme),
-                ),
-                title: const Text('双电芯串联电池'),
-                subtitle: const Text('电压与功率计算按 2× 串联电芯换算'),
-                trailing: Switch(
-                  value: data.dualBattery,
-                  semanticLabel: '双电芯串联电池',
-                  onChanged: onSetDualBattery,
-                ),
+            ),
+            DecorationListItem(
+              leading: GlyphIcon(
+                AppGlyphs.swap,
+                size: 20,
+                color: AppSemanticColors.accentBlue(colorScheme),
               ),
-            ],
-          ),
+              title: const Text('系统以微安 (uA) 上报'),
+              subtitle: const Text('当读数放大 1000 倍（数万以上）时开启'),
+              trailing: Switch(
+                value: data.currentUnitUA,
+                semanticLabel: '系统以微安上报',
+                onChanged: onSetUnitUA,
+              ),
+            ),
+            DecorationListItem(
+              leading: GlyphIcon(
+                AppGlyphs.dualCell,
+                size: 20,
+                color: AppSemanticColors.accentBlue(colorScheme),
+              ),
+              title: const Text('双电芯串联电池'),
+              subtitle: const Text('电压与功率计算按 2× 串联电芯换算'),
+              trailing: Switch(
+                value: data.dualBattery,
+                semanticLabel: '双电芯串联电池',
+                onChanged: onSetDualBattery,
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 14),
-        FilledButton(
-          onPressed: onAutoAdjust,
-          child: const Text('自动校准电流参数'),
-        ),
+        FilledButton(onPressed: onAutoAdjust, child: const Text('自动校准电流参数')),
       ],
     );
   }

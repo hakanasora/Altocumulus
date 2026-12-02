@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
 
@@ -50,12 +51,23 @@ extension ThemeModeStorage on ThemeMode {
 }
 
 ThemeData buildAppTheme(Brightness brightness) {
+  final colorScheme = ColorScheme.fromSeed(
+    seedColor: kAltocumulusSeedColor,
+    brightness: brightness,
+    style: ColorStyle.vivid,
+  );
   return ThemeData(
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: kAltocumulusSeedColor,
-      brightness: brightness,
-      style: ColorStyle.vivid,
+    colorScheme: colorScheme,
+    fontFamilyFallback: appFontFamilyFallback(
+      platform: defaultTargetPlatform,
+      locales: [
+        const Locale('zh', 'CN'),
+        ...WidgetsBinding.instance.platformDispatcher.locales,
+      ],
     ),
+    elevatedColorScheme: brightness == Brightness.dark
+        ? colorScheme.elevated
+        : null,
   );
 }
 
@@ -78,7 +90,8 @@ abstract final class AppSemanticColors {
 
   static Color chargingBadgeFg(ColorScheme scheme) => scheme.onSuccessContainer;
 
-  static Color dischargingBadgeBg(ColorScheme scheme) => scheme.primaryContainer;
+  static Color dischargingBadgeBg(ColorScheme scheme) =>
+      scheme.primaryContainer;
 
   static Color dischargingBadgeFg(ColorScheme scheme) =>
       scheme.onPrimaryContainer;

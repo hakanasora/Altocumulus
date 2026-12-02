@@ -153,7 +153,7 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
   Widget build(BuildContext context) {
     final row = widget.row;
     return AppScaffold(
-      title: Text('${row.dayLabel} ${row.title}'),
+      title: Text(row.ref.kind == SessionKindDto.charging ? '充电详情' : '放电详情'),
       loading: _loadingNotifier,
       body: LayoutBuilder(
         builder: (context, constraints) {
@@ -174,9 +174,7 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
                   horizontalInset,
                   bottomPadding,
                 ),
-                sliver: SliverList.list(
-                  children: _buildBodyItems(context, plotWidthDp),
-                ),
+                sliver: _buildBodySliver(context, plotWidthDp),
               ),
             ],
           );
@@ -185,54 +183,56 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
     );
   }
 
-  List<Widget> _buildBodyItems(BuildContext context, double plotWidthDp) {
+  Widget _buildBodySliver(BuildContext context, double plotWidthDp) {
     final colorScheme = context.colorScheme;
     final detail = _detail;
 
     if (_loadFailed && detail == null) {
-      return [
-        SectionMessageCard(
+      return SliverToBoxAdapter(
+        child: SectionMessageCard(
           title: '记录详情读取失败',
           isWarning: true,
           glyph: AppGlyphs.warning,
           actionLabel: '重试',
-          onAction: () =>
-              unawaited(_loadDetail(plotWidthDp: plotWidthDp, forceRefresh: true)),
+          onAction: () => unawaited(
+            _loadDetail(plotWidthDp: plotWidthDp, forceRefresh: true),
+          ),
         ),
-      ];
+      );
     }
 
     if (detail == null || detail.status == HistoryDetailStatusDto.loading) {
-      return const [
-        Card(
+      return const SliverToBoxAdapter(
+        child: Card(
           inert: true,
           padding: EdgeInsets.symmetric(vertical: 32),
           child: Center(child: Text('正在读取记录详情…')),
         ),
-      ];
+      );
     }
 
     if (detail.status == HistoryDetailStatusDto.unavailable) {
-      return [
-        const SectionMessageCard(
+      return const SliverToBoxAdapter(
+        child: SectionMessageCard(
           title: '记录详情已不可用',
           subtitle: '该充放电记录可能已被清理或合并',
           glyph: AppGlyphs.info,
         ),
-      ];
+      );
     }
 
     if (detail.status == HistoryDetailStatusDto.failed || detail.readFailed) {
-      return [
-        SectionMessageCard(
+      return SliverToBoxAdapter(
+        child: SectionMessageCard(
           title: '记录详情读取失败',
           isWarning: true,
           glyph: AppGlyphs.warning,
           actionLabel: '重试',
-          onAction: () =>
-              unawaited(_loadDetail(plotWidthDp: plotWidthDp, forceRefresh: true)),
+          onAction: () => unawaited(
+            _loadDetail(plotWidthDp: plotWidthDp, forceRefresh: true),
+          ),
         ),
-      ];
+      );
     }
 
     final row = widget.row;
@@ -250,13 +250,13 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
         dateRange: dateRange,
         firstPercentage: detail.firstPercentage,
         lastPercentage: detail.lastPercentage,
-        durationSeconds: detail.duration,
         continuousCharging: detail.continuousCharging,
       ),
       const SizedBox(height: 12),
       _DetailChartCard(
         kind: row.ref.kind,
         sampleCount: row.ref.sampleCount,
+        durationSeconds: detail.duration,
         chart: detail.chart,
         chartFailed: detail.chartFailed,
       ),
@@ -271,8 +271,9 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
           glyph: AppGlyphs.warning,
           isWarning: true,
           actionLabel: '重试',
-          onAction: () =>
-              unawaited(_loadDetail(plotWidthDp: plotWidthDp, forceRefresh: true)),
+          onAction: () => unawaited(
+            _loadDetail(plotWidthDp: plotWidthDp, forceRefresh: true),
+          ),
         ),
       ]);
     }
@@ -322,57 +323,28 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
     }
 
     final powerAnalysis = detail.powerAnalysis;
-    if (powerAnalysis != null) {
-      items.addAll([
-        const SizedBox(height: 12),
-        PowerStatsGrid(
-          screenOn: powerAnalysis.screenOn,
-          screenOff: powerAnalysis.screenOff,
-        ),
-        const SizedBox(height: 16),
-        Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 8),
-          child: Text(
-            '应用耗电详情',
-            style: AppTextStyle.subheadline
-                .of(context, emphasized: true)
-                .copyWith(color: colorScheme.primary),
-          ),
-        ),
-      ]);
-      if (powerAnalysis.appEntries.isEmpty) {
-        items.add(
-          Card(
-            inert: true,
-            padding: const EdgeInsets.symmetric(vertical: 24),
-            child: Center(
-              child: Text(
-                '暂无应用耗电数据',
-                style: AppTextStyle.body
-                    .of(context)
-                    .copyWith(color: colorScheme.onSurfaceVariant),
-              ),
-            ),
-          ),
-        );
-      } else {
-        for (var i = 0; i < powerAnalysis.appEntries.length; i++) {
-          final entry = powerAnalysis.appEntries[i];
-          if (i > 0) {
-            items.add(const SizedBox(height: 10));
-          }
-          items.add(
-            AppUsageTile(
-              entry: entry,
-              screenOn: powerAnalysis.screenOn,
-              resolvedIconPath: _resolvedIconPaths[entry.packageName],
-            ),
-          );
-        }
-      }
+    if (powerAnalysis == null) {
+      return SliverList.list(children: items);
     }
 
-    return items;
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverList.list(
+          children: [
+            ...items,
+            const SizedBox(height: 12),
+            PowerStatsGrid(
+              screenOn: powerAnalysis.screenOn,
+              screenOff: powerAnalysis.screenOff,
+            ),
+          ],
+        ),
+        AppUsageSliverSection(
+          analysis: powerAnalysis,
+          resolvedIconPaths: _resolvedIconPaths,
+        ),
+      ],
+    );
   }
 }
 
@@ -383,7 +355,6 @@ class _DetailSummaryCard extends StatelessWidget {
     required this.dateRange,
     required this.firstPercentage,
     required this.lastPercentage,
-    required this.durationSeconds,
     required this.continuousCharging,
   });
 
@@ -392,7 +363,6 @@ class _DetailSummaryCard extends StatelessWidget {
   final String dateRange;
   final int firstPercentage;
   final int lastPercentage;
-  final int durationSeconds;
   final bool continuousCharging;
 
   @override
@@ -408,23 +378,39 @@ class _DetailSummaryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Text(
+            dateRange,
+            style: AppTextStyle.caption1
+                .of(context, emphasized: true)
+                .copyWith(color: colorScheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              headline,
+              maxLines: 1,
+              softWrap: false,
+              style: AppTextStyle.title1
+                  .of(context)
+                  .copyWith(
+                    fontSize: 40,
+                    fontWeight: FontWeight.bold,
+                    color: colorScheme.onSurface,
+                  ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               HistoryLevelBadge(
                 kind: row.ref.kind,
                 firstPercentage: firstPercentage,
                 lastPercentage: lastPercentage,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  headline,
-                  style: AppTextStyle.headline
-                      .of(context, emphasized: true)
-                      .copyWith(color: colorScheme.onSurface),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
               ),
               if (isWireless)
                 _MetaTag(
@@ -432,29 +418,6 @@ class _DetailSummaryCard extends StatelessWidget {
                   background: colorScheme.secondaryContainer,
                   foreground: colorScheme.onSecondaryContainer,
                 ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  dateRange,
-                  style: AppTextStyle.caption1
-                      .of(context)
-                      .copyWith(color: colorScheme.onSurfaceVariant),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                formatDuration(durationSeconds),
-                style: AppTextStyle.subheadline
-                    .of(context, emphasized: true)
-                    .copyWith(
-                      color: AppSemanticColors.accentBlue(colorScheme),
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-              ),
             ],
           ),
           if (continuousCharging) ...[
@@ -476,12 +439,14 @@ class _DetailChartCard extends StatelessWidget {
   const _DetailChartCard({
     required this.kind,
     required this.sampleCount,
+    required this.durationSeconds,
     required this.chart,
     required this.chartFailed,
   });
 
   final SessionKindDto kind;
   final int sampleCount;
+  final int durationSeconds;
   final HistoryBatteryChartDto? chart;
   final bool chartFailed;
 
@@ -497,10 +462,17 @@ class _DetailChartCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '电量变化曲线',
-            style: AppTextStyle.subheadline
-                .of(context, emphasized: true)
-                .copyWith(color: colorScheme.primary),
+            kind == SessionKindDto.charging ? '充电时长' : '使用时长',
+            style: context.listSubtitleStyle,
+          ),
+          Text(
+            formatDuration(durationSeconds),
+            style: AppTextStyle.pageTitle
+                .of(context)
+                .copyWith(
+                  fontWeight: FontWeight.bold,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
           ),
           const SizedBox(height: 12),
           if (sampleCount <= 10)

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
@@ -152,13 +153,30 @@ class _OverviewPageState extends State<OverviewPage>
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
     final horizontalInset = context.listInsets.margin;
     final topPadding = context.contentTopPadding;
     final bottomPadding = context.bottomInset + 20;
 
     return AppScaffold(
-      title: const Text('Altocumulus'),
+      title: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Image.asset(
+            'android/app/src/main/res/mipmap-xxxhdpi/icon_round.png',
+            width: 34,
+            height: 34,
+            excludeFromSemantics: true,
+          ),
+          const SizedBox(width: 10),
+          const Flexible(
+            child: Text(
+              'Altocumulus',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
       showBackButton: false,
       loading: _refreshingNotifier,
       body: CustomScrollView(
@@ -198,21 +216,12 @@ class _OverviewPageState extends State<OverviewPage>
                     padding: EdgeInsets.symmetric(vertical: 28),
                     child: Center(child: Text('正在加载统计数据…')),
                   )
-                else ...[
-                  _ChartSection(summary: _summary!),
-                  const SizedBox(height: 12),
-                  _SessionOverviewCard(
+                else
+                  _BatterySessionCard(
                     summary: _summary!,
                     onOpenPowerAnalysis: widget.onOpenPowerAnalysis,
                     onOpenChargingAnalysis: widget.onOpenChargingAnalysis,
                   ),
-                  const SizedBox(height: 12),
-                  _QuickAnalysisRow(
-                    colorScheme: colorScheme,
-                    onOpenPowerAnalysis: widget.onOpenPowerAnalysis,
-                    onOpenChargingAnalysis: widget.onOpenChargingAnalysis,
-                  ),
-                ],
               ],
             ),
           ),
@@ -286,6 +295,7 @@ class _HeroTelemetryCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _TelemetryCell(
                       label: '实时功率',
@@ -392,8 +402,6 @@ class _TelemetryCell extends StatelessWidget {
                   color: colorScheme.onSurface,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
           ),
         ],
       ),
@@ -401,54 +409,8 @@ class _TelemetryCell extends StatelessWidget {
   }
 }
 
-class _ChartSection extends StatelessWidget {
-  const _ChartSection({required this.summary});
-
-  final HomeSummaryDto summary;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
-    return Card(
-      inert: true,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '最近 24 小时电量变化',
-            style: AppTextStyle.subheadline
-                .of(context, emphasized: true)
-                .copyWith(color: colorScheme.primary),
-          ),
-          const SizedBox(height: 12),
-          if (summary.percentageDataPoints.length < 2)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 28),
-              child: Center(
-                child: Text(
-                  '暂无足够 24 小时采样数据',
-                  style: AppTextStyle.body
-                      .of(context)
-                      .copyWith(color: colorScheme.onSurfaceVariant),
-                ),
-              ),
-            )
-          else
-            SingleLineChart(
-              points: summary.percentageDataPoints,
-              lineColor: AppSemanticColors.accentBlue(colorScheme),
-              yAxisMaxValue: 100,
-              height: 150,
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SessionOverviewCard extends StatelessWidget {
-  const _SessionOverviewCard({
+class _BatterySessionCard extends StatelessWidget {
+  const _BatterySessionCard({
     required this.summary,
     this.onOpenPowerAnalysis,
     this.onOpenChargingAnalysis,
@@ -464,177 +426,103 @@ class _SessionOverviewCard extends StatelessWidget {
     final snapshot = summary.snapshot;
     final charging = isChargingBatteryStatus(snapshot.batteryStatus);
     final active = summary.activeCharging;
-
-    if (charging && active != null) {
-      return Card(
-        onPressed: onOpenChargingAnalysis,
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                GlyphIcon(
-                  AppGlyphs.bolt,
-                  size: 18,
-                  color: AppSemanticColors.cellularGreen(colorScheme),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '正在充电',
-                  style: AppTextStyle.subheadline
-                      .of(context, emphasized: true)
-                      .copyWith(color: colorScheme.primary),
-                ),
-                const Spacer(),
-                Text(
-                  '查看充电分析',
-                  style: AppTextStyle.caption1
-                      .of(context, emphasized: true)
-                      .copyWith(color: AppSemanticColors.accentBlue(colorScheme)),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                _TelemetryCell(
-                  label: '已充入电量',
-                  value: '${active.chargedPercentage}%',
-                ),
-                _TelemetryCell(
-                  label: '已充入时长',
-                  value: formatDuration(active.duration),
-                ),
-                _TelemetryCell(
-                  label: '平均充入功率',
-                  value: formatPower(
-                    active.averagePower,
-                    preciseCurrent: snapshot.preciseCurrent,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      );
-    }
+    final onOpen = charging ? onOpenChargingAnalysis : onOpenPowerAnalysis;
 
     return Card(
-      onPressed: onOpenPowerAnalysis,
-      padding: const EdgeInsets.all(16),
+      inert: true,
+      padding: EdgeInsets.zero,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              GlyphIcon(
-                AppGlyphs.consumption,
-                size: 18,
-                color: AppSemanticColors.accentBlue(colorScheme),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '当前放电概况',
-                style: AppTextStyle.subheadline
-                    .of(context, emphasized: true)
-                    .copyWith(color: colorScheme.primary),
-              ),
-              const Spacer(),
-              Text(
-                '查看耗电分析',
-                style: AppTextStyle.caption1
-                    .of(context, emphasized: true)
-                    .copyWith(color: AppSemanticColors.accentBlue(colorScheme)),
-              ),
-            ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (summary.percentageDataPoints.length < 2)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 28),
+                    child: Center(
+                      child: Text(
+                        '暂无足够 24 小时采样数据',
+                        style: context.listSubtitleStyle,
+                      ),
+                    ),
+                  )
+                else
+                  SingleLineChart(
+                    points: summary.percentageDataPoints,
+                    lineColor: AppSemanticColors.accentBlue(colorScheme),
+                    yAxisMaxValue: 100,
+                    height: 150,
+                  ),
+                const SizedBox(height: 12),
+                if (!charging)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _TelemetryCell(
+                        label: '已消耗电量',
+                        value: '${summary.usedPercentage}%',
+                      ),
+                      _TelemetryCell(
+                        label: '亮屏时长',
+                        value: formatDuration(summary.screenOnDuration),
+                      ),
+                      _TelemetryCell(
+                        label: '预计可用',
+                        value: summary.remainingUsageTime > 0
+                            ? formatDuration(summary.remainingUsageTime)
+                            : '计算中',
+                      ),
+                    ],
+                  )
+                else if (active != null)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _TelemetryCell(
+                        label: '已充入电量',
+                        value: '${active.chargedPercentage}%',
+                      ),
+                      _TelemetryCell(
+                        label: '充电时长',
+                        value: formatDuration(active.duration),
+                      ),
+                      _TelemetryCell(
+                        label: '平均充入功率',
+                        value: formatPower(
+                          active.averagePower > 0
+                              ? active.averagePower
+                              : math.max(0, snapshot.power),
+                          preciseCurrent: snapshot.preciseCurrent,
+                        ),
+                      ),
+                    ],
+                  )
+                else
+                  Text('正在统计本次充电数据', style: context.listSubtitleStyle),
+              ],
+            ),
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              _TelemetryCell(
-                label: '已消耗电量',
-                value: '${summary.usedPercentage}%',
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: Divider(height: 0.5, thickness: 0.5),
+          ),
+          PressSurface(
+            fill: Colors.transparent,
+            shape: AppShape.of(AppRadius.vertical(bottom: AppCorner.md)),
+            onPressed: onOpen,
+            child: ListRow(
+              title: Text(
+                charging ? '充电分析' : '耗电分析',
+                style: AppTextStyle.subheadline.of(context, emphasized: true),
               ),
-              _TelemetryCell(
-                label: '亮屏时长',
-                value: formatDuration(summary.screenOnDuration),
-              ),
-              _TelemetryCell(
-                label: '预计可用',
-                value: summary.remainingUsageTime > 0
-                    ? formatDuration(summary.remainingUsageTime)
-                    : '计算中',
-              ),
-            ],
+              trailing: const GlyphIcon(Glyphs.chevronForward, size: 18),
+            ),
           ),
         ],
       ),
-    );
-  }
-}
-
-class _QuickAnalysisRow extends StatelessWidget {
-  const _QuickAnalysisRow({
-    required this.colorScheme,
-    this.onOpenPowerAnalysis,
-    this.onOpenChargingAnalysis,
-  });
-
-  final ColorScheme colorScheme;
-  final VoidCallback? onOpenPowerAnalysis;
-  final VoidCallback? onOpenChargingAnalysis;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Card(
-            onPressed: onOpenPowerAnalysis,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-            child: Row(
-              children: [
-                GlyphIcon(
-                  AppGlyphs.consumption,
-                  size: 18,
-                  color: AppSemanticColors.accentBlue(colorScheme),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  '耗电分析',
-                  style: AppTextStyle.subheadline
-                      .of(context, emphasized: true)
-                      .copyWith(color: colorScheme.onSurface),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Card(
-            onPressed: onOpenChargingAnalysis,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-            child: Row(
-              children: [
-                GlyphIcon(
-                  AppGlyphs.bolt,
-                  size: 18,
-                  color: AppSemanticColors.cellularGreen(colorScheme),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  '充电分析',
-                  style: AppTextStyle.subheadline
-                      .of(context, emphasized: true)
-                      .copyWith(color: colorScheme.onSurface),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

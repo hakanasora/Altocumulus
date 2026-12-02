@@ -1,7 +1,5 @@
 package altocumulus.battery.stats
 
-import android.content.Context
-import android.content.res.Configuration
 import altocumulus.battery.stats.bridge.AltocumulusBridgePlugin
 import altocumulus.battery.stats.bridge.AltocumulusFlutterApi
 import altocumulus.battery.stats.bridge.AltocumulusHostApi
@@ -12,13 +10,6 @@ import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterActivity() {
     private var bridgePlugin: AltocumulusBridgePlugin? = null
-
-    override fun attachBaseContext(newBase: Context) {
-        val config = Configuration(newBase.resources.configuration).apply {
-            fontScale = 1.0f
-        }
-        super.attachBaseContext(newBase.createConfigurationContext(config))
-    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

@@ -5,11 +5,13 @@ import 'package:altocumulus/bridge/altocumulus_repository.dart';
 import 'package:altocumulus/ui/charts/cumulus_charts.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 class _M2FakeRepository extends AltocumulusRepository {
   final _historyUpdatesController = StreamController<void>.broadcast();
   HistoryFilterTierDto tier = HistoryFilterTierDto.off;
   bool hideWireless = false;
+  int batteryStatus = 3;
   List<DeletedSessionKeyDto> lastDeleted = const [];
   double? lastPlotWidthDp;
 
@@ -21,7 +23,7 @@ class _M2FakeRepository extends AltocumulusRepository {
       digest: 'd1',
       dayLabel: '今天',
       title: '屏幕放电',
-      timeRange: '10:00 - 11:00',
+      timeRange: '11月30日 23:35 - 12月1日 06:40',
       firstPct: 92,
       lastPct: 78,
       chargeSource: ChargeSourceDto.unknown,
@@ -58,7 +60,7 @@ class _M2FakeRepository extends AltocumulusRepository {
       lastTimestamp: lastTs,
       digest: digest,
     );
-      final ref = SessionRefDto(
+    final ref = SessionRefDto(
       kind: kind,
       firstTimestamp: firstTs,
       lastTimestamp: lastTs,
@@ -97,7 +99,7 @@ class _M2FakeRepository extends AltocumulusRepository {
         current: -600,
         power: 2400,
         temperature: 33,
-        batteryStatus: 3,
+        batteryStatus: batteryStatus,
       );
 
   @override
@@ -374,9 +376,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(MultiLineChart), findsOneWidget);
 
+      expect(tester.getSize(find.byTooltip('返回')), const Size.square(44));
       await tester.tap(find.byTooltip('返回'));
       await tester.pumpAndSettle();
 
+      expect(find.text('充电分析'), findsNothing);
+      repo.batteryStatus = 2;
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.text('正在统计本次充电数据'), findsOneWidget);
+      expect(find.text('耗电分析'), findsNothing);
       await tester.tap(find.text('充电分析'));
       await tester.pumpAndSettle();
       expect(find.text('电池充电曲线'), findsOneWidget);
@@ -439,6 +448,69 @@ void main() {
       expect(repo.lastDeleted.first.digest, 'd1');
     },
   );
+
+  testWidgets('History controls keep their geometry through selection motion', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(360, 800)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repo = _M2FakeRepository();
+    addTearDown(repo.dispose);
+    await tester.pumpWidget(AltocumulusApp(repository: repo));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('历史'));
+    await tester.pumpAndSettle();
+
+    final bar = find.byType(prism.AppBar);
+    final filter = find.byTooltip('筛选');
+    expect(find.byType(prism.FloatingHeader), findsOneWidget);
+    expect(tester.getSize(bar).height, 72);
+    final filterRect = tester.getRect(filter);
+    expect(filterRect.size, const Size.square(44));
+    expect(tester.getRect(bar).right - filterRect.right, 16);
+
+    final rowTitle = find.text('屏幕放电');
+    final card = find.ancestor(of: rowTitle, matching: find.byType(prism.Card));
+    final before = tester.getRect(card);
+    final timeRange = tester.widget<Text>(
+      find.text('11月30日 23:35 - 12月1日 06:40'),
+    );
+    expect(timeRange.maxLines, isNull);
+    expect(timeRange.overflow, isNot(TextOverflow.ellipsis));
+
+    await tester.longPress(rowTitle);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final during = tester.getRect(card);
+    expect(during.width, inExclusiveRange(before.width - 36, before.width));
+    expect(during.left, closeTo(before.left, 0.01));
+    await tester.pumpAndSettle();
+    final group = tester.widget<prism.TonalButtonGroup>(
+      find.byType(prism.TonalButtonGroup),
+    );
+    expect(group.children, hasLength(2));
+    expect(
+      group.children.cast<prism.AppBarActionButton>().every(
+        (button) => button.data.isSelected != true,
+      ),
+      isTrue,
+    );
+    expect(tester.getRect(filter), filterRect);
+    expect(tester.getSize(find.byTooltip('取消选择')), const Size.square(44));
+
+    await tester.tap(find.byTooltip('取消选择'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(tester.getRect(card).width, lessThan(before.width));
+    await tester.longPress(rowTitle);
+    await tester.pumpAndSettle();
+    expect(find.text('已选择 1 项'), findsOneWidget);
+    expect(tester.getRect(card).width, closeTo(before.width - 36, 0.01));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'Offstage History tab does not leak filter BarItemPresence onto pushed CardPageRoute',
