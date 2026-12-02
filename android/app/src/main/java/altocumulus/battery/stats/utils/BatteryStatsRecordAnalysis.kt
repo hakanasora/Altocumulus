@@ -298,76 +298,6 @@ class BatteryStatsRecordAnalysis private constructor(
         return records.subList(start, end + 1)
     }
 
-    private fun generateBatteryStatsReport(
-        records: List<BatteryStatsItem>
-    ): BatteryStatsReport? {
-        val includesEndpoint = endpointRecord != null && records.lastOrNull() === endpointRecord
-        if (records.size - (if (includesEndpoint) 1 else 0) > 10) {
-            val statsReport = BatteryStatsReport()
-
-            val percentageList: MutableList<Int> = mutableListOf()
-            val powerList: MutableList<Int> = mutableListOf()
-            val temperatureList: MutableList<Int> = mutableListOf()
-            for (item in records) {
-                percentageList.add(item.batteryPercentage)
-                if (batterySessionKindFor(item.batteryStatus) == SessionKind.CHARGING) {
-                    powerList.add(
-                        when {
-                            (item.batteryPower > 0) -> item.batteryPower
-                            else -> 0
-                        }
-                    )
-                } else {
-                    powerList.add(
-                        when {
-                            (item.batteryPower < 0) -> -item.batteryPower
-                            else -> 0
-                        }
-                    )
-                }
-                temperatureList.add(item.batteryTemperature)
-            }
-
-            statsReport.percentageDifference = percentageList.max() - percentageList.min()
-            val measuredPower = if (includesEndpoint) powerList.dropLast(1) else powerList
-            val measuredTemperature = if (includesEndpoint) temperatureList.dropLast(1) else temperatureList
-            statsReport.averagePower = measuredPower.average().toInt()
-            statsReport.maxPower = powerList.max()
-            statsReport.averageTemperature = measuredTemperature.average().toInt()
-            statsReport.maxTemperature = temperatureList.max()
-
-            val percentageDataPoints: DataPointMutableList = mutableListOf()
-            val powerDataPoints: DataPointMutableList = mutableListOf()
-            val temperatureDataPoints: DataPointMutableList = mutableListOf()
-            var durationMs = 0L
-            for (i in 1 until records.size) {
-                val intervalMs = records[i].millisSince(records[i - 1])
-                if (historical && intervalMs > HISTORY_GAP_SECONDS * 1000) {
-                    continue
-                }
-                if (intervalMs !in 0L until 5000L) continue
-                durationMs += intervalMs
-                val seconds = durationMs / 1000f
-                percentageDataPoints.add(
-                    Pair(seconds, percentageList[i].toFloat())
-                )
-                powerDataPoints.add(
-                    Pair(seconds, powerList[i].toFloat() / 1000f)
-                )
-                temperatureDataPoints.add(
-                    Pair(seconds, temperatureList[i].toFloat())
-                )
-            }
-            statsReport.duration = durationMs / 1000
-            statsReport.percentageDataPoints = percentageDataPoints
-            statsReport.powerDataPoints = powerDataPoints
-            statsReport.temperatureDataPoints = temperatureDataPoints
-
-            return statsReport
-        }
-        return null
-    }
-
     fun analyzeUsage(): BatteryUsageReport {
         val screenStats = calculateScreenPowerStats()
         return BatteryUsageReport(
@@ -614,26 +544,71 @@ class BatteryStatsRecordAnalysis private constructor(
             .roundToLong()
     }
 
+    private class AppUsageSamples {
+        private var count = 0
+        private var seconds = 0L
+        private var usedPercentage = 0.0
+        private var powerSeconds = 0.0
+        private var temperatureSeconds = 0.0
+        private var maxPower = 0
+        private var maxTemperature = Int.MIN_VALUE
+        private val levels: DataPointMutableList = mutableListOf()
+        private val powers: DataPointMutableList = mutableListOf()
+        private val temperatures: DataPointMutableList = mutableListOf()
+
+        fun add(sample: BatteryStatsItem, screenOnSeconds: Long, used: Double) {
+            count++
+            val power = (-sample.batteryPower.toLong()).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+            maxPower = maxOf(maxPower, power)
+            maxTemperature = maxOf(maxTemperature, sample.batteryTemperature)
+            if (screenOnSeconds == 0L) return
+            val chartTime = seconds.toFloat()
+            levels.add(chartTime to sample.batteryPercentage.toFloat())
+            powers.add(chartTime to power / 1000f)
+            temperatures.add(chartTime to sample.batteryTemperature.toFloat())
+            seconds += screenOnSeconds
+            usedPercentage += used
+            powerSeconds += power.toDouble() * screenOnSeconds
+            temperatureSeconds += sample.batteryTemperature.toDouble() * screenOnSeconds
+        }
+
+        fun report(): BatteryStatsReport? {
+            if (count <= 10 || seconds == 0L) return null
+            return BatteryStatsReport(
+                duration = seconds,
+                percentageDifference = usedPercentage.roundToInt(),
+                averagePower = (powerSeconds / seconds).toInt(),
+                maxPower = maxPower,
+                averageTemperature = (temperatureSeconds / seconds).toInt(),
+                maxTemperature = maxTemperature,
+                percentageDataPoints = levels,
+                powerDataPoints = powers,
+                temperatureDataPoints = temperatures
+            )
+        }
+    }
+
     private fun calculateAppStats(): Map<String, BatteryStatsReport> {
-        val appStats: MutableMap<String, BatteryStatsReport> = mutableMapOf()
-        if (selectedDischargingRecords.isNotEmpty()) {
-            val perappRecords: MutableMap<String, MutableList<BatteryStatsItem>> = mutableMapOf()
-            for (item in selectedDischargingRecords) {
-                if (!perappRecords.contains(item.packageName)) {
-                    perappRecords[item.packageName] = mutableListOf()
-                }
-                perappRecords[item.packageName]!!.add(item)
-            }
-            for ((pkgName, records) in perappRecords) {
-                if (pkgName != "standby") {
-                    val batteryStatsReport = generateBatteryStatsReport(records)
-                    if (batteryStatsReport != null) {
-                        appStats[pkgName] = batteryStatsReport
-                    }
-                }
+        val samplesByApp = mutableMapOf<String, AppUsageSamples>()
+        val rows = selectedDischargingRecords
+        for ((index, current) in rows.withIndex()) {
+            if (current === endpointRecord || current.packageName == "standby") continue
+            val next = rows.getOrNull(index + 1)
+            val interval = if (next != null) getIntervalDuration(current, next) else 0L
+            val screenOn = if (next != null && interval > 0) {
+                interval - estimateScreenOffDuration(current, next)
+            } else 0L
+            val used = if (next != null && screenOn > 0) {
+                (current.batteryPercentage - next.batteryPercentage).coerceAtLeast(0).toDouble() *
+                    screenOn / interval
+            } else 0.0
+            samplesByApp.getOrPut(current.packageName, ::AppUsageSamples).add(current, screenOn, used)
+        }
+        return buildMap {
+            for ((name, samples) in samplesByApp) {
+                samples.report()?.let { put(name, it) }
             }
         }
-        return appStats
     }
 
     private data class ChargingMeasurements(val durationMs: Long, val averagePower: Int)

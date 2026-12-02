@@ -71,6 +71,35 @@ class BatteryStatsRecordAnalysisTest {
         assertEquals(0, report.totalChargedCapacity)
     }
 
+    @Test fun appAttributionAssignsEachObservedIntervalOnlyOnce() {
+        val samples = (0..23).map { i ->
+            BatteryStatsItem(
+                timestamp = 1000 + i * 2L,
+                packageName = if (i % 2 == 0) "first" else "second",
+                batteryStatus = BatteryManager.BATTERY_STATUS_DISCHARGING,
+                batteryPercentage = 80,
+                batteryPower = -2000,
+                powerConnected = 0,
+                powerEvent = if (i == 0) 2 else 0,
+                captureId = 1,
+                elapsedRealtimeMs = i * 2000L,
+                sampleId = i + 1L
+            )
+        }
+        val endpoint = samples.last().copy(
+            timestamp = 1048,
+            batteryStatus = BatteryManager.BATTERY_STATUS_CHARGING,
+            powerConnected = 1,
+            powerEvent = 1,
+            elapsedRealtimeMs = 48000L,
+            sampleId = 25L
+        )
+        val snapshot = HistorySnapshot.build(samples + endpoint, now = 1050)
+        val report = snapshot.analysis(snapshot.sessions.single()).analyzePowerConsumption(5000)
+        assertEquals(48L, report.screenOn.duration)
+        assertEquals(mapOf("first" to 24L, "second" to 24L), report.appStats.mapValues { it.value.duration })
+    }
+
     @Test fun latestDischargeIncludesBothEndpointsAndExcludesCharging() {
         val rows = listOf(
             BatteryStatsItem(100, "app", 2, 20, 5000, 30),
