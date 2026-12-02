@@ -1,4 +1,5 @@
 import 'package:altocumulus/app/altocumulus_app.dart';
+import 'package:altocumulus/views/home/home_shell.dart';
 import 'package:altocumulus/views/overview/overview_page.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +24,46 @@ Future<void> _tapTab(WidgetTester tester, String label) =>
     tester.tapAt(tester.getCenter(find.text(label).first));
 
 void main() {
+  testWidgets('dock uses neutral selection colors in both app themes', (
+    tester,
+  ) async {
+    final dispatcher = tester.binding.platformDispatcher;
+    addTearDown(dispatcher.clearPlatformBrightnessTestValue);
+    dispatcher.platformBrightnessTestValue = Brightness.light;
+    await tester.pumpWidget(
+      AltocumulusApp(repository: FakeAltocumulusRepository()),
+    );
+    await tester.pumpAndSettle();
+
+    final dock = find.byType(NavigationDock);
+    for (final brightness in Brightness.values) {
+      dispatcher.platformBrightnessTestValue = brightness;
+      await tester.pumpAndSettle();
+
+      final colors = Theme.of(tester.element(dock)).colorScheme;
+      expect(colors.brightness, brightness);
+      for (final color in [
+        colors.primary,
+        colors.secondary,
+        colors.onSurfaceVariant,
+      ]) {
+        expect(color.r, closeTo(color.g, 0.005));
+        expect(color.g, closeTo(color.b, 0.005));
+      }
+      final appColors = Theme.of(
+        tester.element(find.byType(HomeShell)),
+      ).colorScheme;
+      expect(appColors.primary, isNot(colors.primary));
+
+      for (final (index, label) in ['概览', '历史', '设置'].indexed) {
+        final dockLabel = find.descendant(of: dock, matching: find.text(label));
+        await tester.tapAt(tester.getCenter(dockLabel.first));
+        await tester.pumpAndSettle();
+        expect(tester.widget<NavigationDock>(dock).selectedIndex, index);
+      }
+    }
+  });
+
   testWidgets('cross-tab fade stays in place and never mounts the middle tab', (
     tester,
   ) async {

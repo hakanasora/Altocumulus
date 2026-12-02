@@ -144,6 +144,12 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final dockInset = NavigationDock.insetOf(context);
+    final theme = Theme.of(context);
+    final dockColors = ColorScheme.fromSeed(
+      seedColor: const Color(0xFF808080),
+      brightness: theme.colorScheme.brightness,
+      style: ColorStyle.monochrome,
+    );
 
     return PopGuard(
       onPop: (_) async {
@@ -208,10 +214,13 @@ class _HomeShellState extends State<HomeShell> {
               child: Align(
                 alignment: Alignment.bottomCenter,
                 child: BarItemPresence.held(
-                  child: NavigationDock(
-                    destinations: _destinations,
-                    selectedIndex: _pendingIndex ?? _selectedIndex,
-                    onSelected: _selectTab,
+                  child: Theme(
+                    data: theme.copyWith(colorScheme: dockColors),
+                    child: NavigationDock(
+                      destinations: _destinations,
+                      selectedIndex: _pendingIndex ?? _selectedIndex,
+                      onSelected: _selectTab,
+                    ),
                   ),
                 ),
               ),
