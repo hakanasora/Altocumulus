@@ -6,6 +6,9 @@ import 'package:prism_ui/prism_ui.dart';
 
 import '../bridge/altocumulus_repository.dart';
 import '../l10n/app_ui_localizations.dart';
+import '../views/analysis/charging_process_page.dart';
+import '../views/analysis/power_consumption_page.dart';
+import '../views/history/history_page.dart';
 import '../views/home/home_shell.dart';
 import 'app_theme.dart';
 
@@ -90,10 +93,16 @@ class _AltocumulusAppState extends State<AltocumulusApp> {
         home: HomeShell(
           repository: widget.repository,
           themeController: _themeController,
-          powerAnalysisBuilder: widget.powerAnalysisBuilder,
-          chargingAnalysisBuilder: widget.chargingAnalysisBuilder,
+          powerAnalysisBuilder:
+              widget.powerAnalysisBuilder ??
+              (_) => PowerConsumptionPage(repository: widget.repository),
+          chargingAnalysisBuilder:
+              widget.chargingAnalysisBuilder ??
+              (_) => ChargingProcessPage(repository: widget.repository),
           currentAdjustBuilder: widget.currentAdjustBuilder,
-          historyBuilder: widget.historyBuilder,
+          historyBuilder:
+              widget.historyBuilder ??
+              (_) => HistoryPage(repository: widget.repository),
           settingsBuilder: widget.settingsBuilder,
         ),
       ),

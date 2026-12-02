@@ -474,11 +474,13 @@ class _HistoryBatteryChartPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     for (final run in chart.contextRuns) {
-      if (run.length < 2) {
+      final points = run.points;
+      if (points.length < 2) {
         continue;
       }
-      final path = Path()..moveTo(project(run.first).dx, project(run.first).dy);
-      for (final pt in run.skip(1)) {
+      final path = Path()
+        ..moveTo(project(points.first).dx, project(points.first).dy);
+      for (final pt in points.skip(1)) {
         final offset = project(pt);
         path.lineTo(offset.dx, offset.dy);
       }

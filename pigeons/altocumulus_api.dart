@@ -289,6 +289,11 @@ class HistorySampleDto {
   int percentage;
 }
 
+class HistorySampleRunDto {
+  HistorySampleRunDto({required this.points});
+  List<HistorySampleDto> points;
+}
+
 class HistoryChartSegmentDto {
   HistoryChartSegmentDto({required this.network, required this.points});
   HistoryNetworkDto network;
@@ -325,7 +330,7 @@ class HistoryBatteryChartDto {
   double end;
   bool usesUtcTime;
   int durationSeconds;
-  List<List<HistorySampleDto>> contextRuns;
+  List<HistorySampleRunDto> contextRuns;
   List<HistoryChartSegmentDto> selectedSegments;
   List<HistoryChartMarkerDto> isolatedPoints;
   List<HistoryChartMarkerDto> endpoints;

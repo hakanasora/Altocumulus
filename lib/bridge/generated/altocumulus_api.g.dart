@@ -1237,6 +1237,51 @@ class HistorySampleDto {
   }
 }
 
+class HistorySampleRunDto {
+  HistorySampleRunDto({
+    required this.points,
+  });
+
+  List<HistorySampleDto> points;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      points,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static HistorySampleRunDto decode(Object result) {
+    result as List<Object?>;
+    return HistorySampleRunDto(
+      points: (result[0]! as List<Object?>).cast<HistorySampleDto>(),
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! HistorySampleRunDto || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(points, other.points);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'HistorySampleRunDto(points: $points)';
+  }
+}
+
 class HistoryChartSegmentDto {
   HistoryChartSegmentDto({
     required this.network,
@@ -1409,7 +1454,7 @@ class HistoryBatteryChartDto {
 
   int durationSeconds;
 
-  List<List<HistorySampleDto>> contextRuns;
+  List<HistorySampleRunDto> contextRuns;
 
   List<HistoryChartSegmentDto> selectedSegments;
 
@@ -1446,7 +1491,7 @@ class HistoryBatteryChartDto {
       end: result[1]! as double,
       usesUtcTime: result[2]! as bool,
       durationSeconds: result[3]! as int,
-      contextRuns: (result[4]! as List<Object?>).cast<List<HistorySampleDto>>(),
+      contextRuns: (result[4]! as List<Object?>).cast<HistorySampleRunDto>(),
       selectedSegments: (result[5]! as List<Object?>).cast<HistoryChartSegmentDto>(),
       isolatedPoints: (result[6]! as List<Object?>).cast<HistoryChartMarkerDto>(),
       endpoints: (result[7]! as List<Object?>).cast<HistoryChartMarkerDto>(),
@@ -1817,26 +1862,29 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is HistorySampleDto) {
       buffer.putUint8(152);
       writeValue(buffer, value.encode());
-    }    else if (value is HistoryChartSegmentDto) {
+    }    else if (value is HistorySampleRunDto) {
       buffer.putUint8(153);
       writeValue(buffer, value.encode());
-    }    else if (value is HistoryChartMarkerDto) {
+    }    else if (value is HistoryChartSegmentDto) {
       buffer.putUint8(154);
       writeValue(buffer, value.encode());
-    }    else if (value is HistoryChartTickDto) {
+    }    else if (value is HistoryChartMarkerDto) {
       buffer.putUint8(155);
       writeValue(buffer, value.encode());
-    }    else if (value is HistoryBatteryChartDto) {
+    }    else if (value is HistoryChartTickDto) {
       buffer.putUint8(156);
       writeValue(buffer, value.encode());
-    }    else if (value is HistoryDetailDto) {
+    }    else if (value is HistoryBatteryChartDto) {
       buffer.putUint8(157);
       writeValue(buffer, value.encode());
-    }    else if (value is AppSettingsDto) {
+    }    else if (value is HistoryDetailDto) {
       buffer.putUint8(158);
       writeValue(buffer, value.encode());
-    }    else if (value is CurrentCalibrationDto) {
+    }    else if (value is AppSettingsDto) {
       buffer.putUint8(159);
+      writeValue(buffer, value.encode());
+    }    else if (value is CurrentCalibrationDto) {
+      buffer.putUint8(160);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -1903,18 +1951,20 @@ class _PigeonCodec extends StandardMessageCodec {
       case 152:
         return HistorySampleDto.decode(readValue(buffer)!);
       case 153:
-        return HistoryChartSegmentDto.decode(readValue(buffer)!);
+        return HistorySampleRunDto.decode(readValue(buffer)!);
       case 154:
-        return HistoryChartMarkerDto.decode(readValue(buffer)!);
+        return HistoryChartSegmentDto.decode(readValue(buffer)!);
       case 155:
-        return HistoryChartTickDto.decode(readValue(buffer)!);
+        return HistoryChartMarkerDto.decode(readValue(buffer)!);
       case 156:
-        return HistoryBatteryChartDto.decode(readValue(buffer)!);
+        return HistoryChartTickDto.decode(readValue(buffer)!);
       case 157:
-        return HistoryDetailDto.decode(readValue(buffer)!);
+        return HistoryBatteryChartDto.decode(readValue(buffer)!);
       case 158:
-        return AppSettingsDto.decode(readValue(buffer)!);
+        return HistoryDetailDto.decode(readValue(buffer)!);
       case 159:
+        return AppSettingsDto.decode(readValue(buffer)!);
+      case 160:
         return CurrentCalibrationDto.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);

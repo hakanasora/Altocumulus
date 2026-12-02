@@ -110,7 +110,12 @@ void main() {
         usesUtcTime: true,
         durationSeconds: 28800,
         contextRuns: [
-          List.generate(200, (i) => HistorySampleDto(chartTime: i * 100.0, percentage: 95)),
+          HistorySampleRunDto(
+            points: List.generate(
+              200,
+              (i) => HistorySampleDto(chartTime: i * 100.0, percentage: 95),
+            ),
+          ),
         ],
         selectedSegments: [
           HistoryChartSegmentDto(
@@ -146,6 +151,7 @@ void main() {
 
     expect(decodedPower.appEntries.length, 40);
     expect(decodedHistory.items.length, 120);
+    expect(decodedDetail.chart!.contextRuns.first.points.length, 200);
     expect(decodedDetail.chart!.selectedSegments.first.points.length, 722);
     expect(swPower.elapsedMilliseconds, lessThan(200));
     expect(swHistory.elapsedMilliseconds, lessThan(100));

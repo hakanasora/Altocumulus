@@ -1,0 +1,434 @@
+import 'dart:async';
+
+import 'package:altocumulus/app/altocumulus_app.dart';
+import 'package:altocumulus/bridge/altocumulus_repository.dart';
+import 'package:altocumulus/ui/charts/cumulus_charts.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class _M2FakeRepository extends AltocumulusRepository {
+  final _historyUpdatesController = StreamController<void>.broadcast();
+  HistoryFilterTierDto tier = HistoryFilterTierDto.off;
+  bool hideWireless = false;
+  List<DeletedSessionKeyDto> lastDeleted = const [];
+  double? lastPlotWidthDp;
+
+  late final List<HistorySessionRowDto> _allRows = [
+    _makeRow(
+      kind: SessionKindDto.discharging,
+      firstTs: 1000,
+      lastTs: 4600,
+      digest: 'd1',
+      dayLabel: '今天',
+      title: '屏幕放电',
+      timeRange: '10:00 - 11:00',
+      firstPct: 92,
+      lastPct: 78,
+      chargeSource: ChargeSourceDto.unknown,
+    ),
+    _makeRow(
+      kind: SessionKindDto.charging,
+      firstTs: 5000,
+      lastTs: 7000,
+      digest: 'c1',
+      dayLabel: '今天',
+      title: '无线充电',
+      timeRange: '11:30 - 12:03',
+      firstPct: 40,
+      lastPct: 90,
+      chargeSource: ChargeSourceDto.wireless,
+    ),
+  ];
+
+  static HistorySessionRowDto _makeRow({
+    required SessionKindDto kind,
+    required int firstTs,
+    required int lastTs,
+    required String digest,
+    required String dayLabel,
+    required String title,
+    required String timeRange,
+    required int firstPct,
+    required int lastPct,
+    required ChargeSourceDto chargeSource,
+  }) {
+    final key = DeletedSessionKeyDto(
+      kind: kind,
+      firstTimestamp: firstTs,
+      lastTimestamp: lastTs,
+      digest: digest,
+    );
+    final ref = SessionRefDto(
+      kind: kind,
+      firstTimestamp: firstTs,
+      lastTimestamp: lastTs,
+      sampleCount: 10,
+      digest: digest,
+      startBoundary: SessionBoundaryDto.stateChange,
+      endBoundary: SessionBoundaryDto.latest,
+    );
+    return HistorySessionRowDto(
+      ref: ref,
+      key: key,
+      dayLabel: dayLabel,
+      title: title,
+      timeRange: timeRange,
+      durationText: '1小时',
+      duration: 3600,
+      firstPercentage: firstPct,
+      lastPercentage: lastPct,
+      chargeSource: chargeSource,
+      usesUtcTime: false,
+      isShortZeroChange: false,
+    );
+  }
+
+  @override
+  Stream<void> get historyUpdates => _historyUpdatesController.stream;
+
+  @override
+  Future<LiveBatterySnapshotDto> getLiveBatterySnapshot() async =>
+      LiveBatterySnapshotDto(
+        serviceCreated: true,
+        currentAdjusted: true,
+        preciseCurrent: false,
+        currentUnitUA: true,
+        capacity: 78,
+        current: -600,
+        power: 2400,
+        temperature: 33,
+        batteryStatus: 3,
+      );
+
+  @override
+  Future<HomeSummaryDto> getHomeSummary({
+    required bool includeUsageReport,
+    required bool includeChargingSummary,
+    required bool include24hChartOnly,
+  }) async => HomeSummaryDto(
+    snapshot: await getLiveBatterySnapshot(),
+    usedPercentage: 22,
+    screenOnDuration: 5400,
+    remainingUsageTime: 18000,
+    percentageDataPoints: [
+      ChartPointDto(x: 0, y: 100),
+      ChartPointDto(x: 1, y: 88),
+      ChartPointDto(x: 2, y: 78),
+    ],
+  );
+
+  @override
+  Future<PowerConsumptionAnalysisDto> getPowerConsumptionAnalysis() async =>
+      PowerConsumptionAnalysisDto(
+        screenOn: ScreenPowerStatsDto(
+          duration: 5400,
+          usedPercentage: 18,
+          averagePower: 2200,
+        ),
+        screenOff: ScreenPowerStatsDto(
+          duration: 3600,
+          usedPercentage: 4,
+          averagePower: 180,
+        ),
+        appEntries: [
+          AppUsageEntryDto(
+            packageName: 'com.example.browser',
+            displayName: '示例浏览器',
+            report: BatteryStatsReportDto(
+              duration: 1800,
+              percentageDifference: -8,
+              averagePower: 1950,
+              maxPower: 3100,
+              averageTemperature: 35,
+              maxTemperature: 38,
+              percentageDataPoints: [
+                ChartPointDto(x: 0, y: 92),
+                ChartPointDto(x: 1, y: 84),
+              ],
+              powerDataPoints: [
+                ChartPointDto(x: 0, y: 1.8),
+                ChartPointDto(x: 1, y: 2.1),
+              ],
+              temperatureDataPoints: [
+                ChartPointDto(x: 0, y: 34),
+                ChartPointDto(x: 1, y: 36),
+              ],
+            ),
+          ),
+        ],
+      );
+
+  @override
+  Future<ChargingAnalysisDto> getChargingAnalysis() async =>
+      ChargingAnalysisDto(
+        chargingStats: BatteryStatsReportDto(
+          duration: 2400,
+          percentageDifference: 50,
+          averagePower: 18500,
+          maxPower: 32000,
+          averageTemperature: 36,
+          maxTemperature: 39,
+          percentageDataPoints: [
+            ChartPointDto(x: 0, y: 30),
+            ChartPointDto(x: 1, y: 80),
+          ],
+          powerDataPoints: [
+            ChartPointDto(x: 0, y: 28),
+            ChartPointDto(x: 1, y: 12),
+          ],
+          temperatureDataPoints: [
+            ChartPointDto(x: 0, y: 33),
+            ChartPointDto(x: 1, y: 38),
+          ],
+        ),
+        batteryHealth: BatteryHealthDto(
+          sampleSize: 14,
+          totalChargedPercentage: 850,
+          totalChargedCapacity: 41000,
+          estimatingCapacity: 4820,
+          device: DeviceInfoDto(
+            capacityMah: 5000,
+            healthText: '良好',
+            technology: 'Li-poly',
+            cycles: 82,
+          ),
+          asOf: '2026-12-01 12:00',
+        ),
+      );
+
+  @override
+  Future<HistoryPageResultDto> getHistoryPage({
+    required int offset,
+    required int limit,
+    required bool forceRefresh,
+  }) async {
+    final visible = _allRows.where((r) {
+      if (hideWireless && r.chargeSource == ChargeSourceDto.wireless) {
+        return false;
+      }
+      return true;
+    }).toList();
+    return HistoryPageResultDto(
+      loadStatus: HistoryLoadStatusDto.ready,
+      refreshStatus: HistoryRefreshStatusDto.fresh,
+      filterTier: tier,
+      hideWirelessCharging: hideWireless,
+      isFilteringActive: tier != HistoryFilterTierDto.off || hideWireless,
+      totalCount: _allRows.length,
+      hiddenCount: _allRows.length - visible.length,
+      hasMore: false,
+      items: visible,
+    );
+  }
+
+  @override
+  Future<void> setHistoryFilter({
+    required HistoryFilterTierDto tier,
+    required bool hideWirelessCharging,
+  }) async {
+    this.tier = tier;
+    hideWireless = hideWirelessCharging;
+  }
+
+  @override
+  Future<bool> deleteHistorySessions(List<DeletedSessionKeyDto> keys) async {
+    lastDeleted = keys;
+    return true;
+  }
+
+  @override
+  Future<HistoryDetailDto> getHistoryDetail({
+    required SessionRefDto ref,
+    required double plotWidthDp,
+    required bool forceRefresh,
+  }) async {
+    lastPlotWidthDp = plotWidthDp;
+    return HistoryDetailDto(
+      status: HistoryDetailStatusDto.ready,
+      readFailed: false,
+      ref: ref,
+      headline: '放电记录详情',
+      dateRange: '今天 10:00 - 11:00',
+      firstPercentage: 92,
+      lastPercentage: 78,
+      duration: 3600,
+      chart: HistoryBatteryChartDto(
+        start: 0,
+        end: 100,
+        usesUtcTime: false,
+        durationSeconds: 3600,
+        contextRuns: [
+          HistorySampleRunDto(
+            points: [
+              HistorySampleDto(chartTime: 0, percentage: 95),
+              HistorySampleDto(chartTime: 15, percentage: 93),
+            ],
+          ),
+        ],
+        selectedSegments: [
+          HistoryChartSegmentDto(
+            network: HistoryNetworkDto.wlan,
+            points: [
+              HistorySampleDto(chartTime: 0, percentage: 92),
+              HistorySampleDto(chartTime: 50, percentage: 85),
+              HistorySampleDto(chartTime: 100, percentage: 78),
+            ],
+          ),
+        ],
+        isolatedPoints: const [],
+        endpoints: [
+          HistoryChartMarkerDto(
+            network: HistoryNetworkDto.wlan,
+            point: HistorySampleDto(chartTime: 0, percentage: 92),
+          ),
+          HistoryChartMarkerDto(
+            network: HistoryNetworkDto.wlan,
+            point: HistorySampleDto(chartTime: 100, percentage: 78),
+          ),
+        ],
+        networks: const [HistoryNetworkDto.wlan],
+        ticks: [
+          HistoryChartTickDto(position: 0, label: '10:00'),
+          HistoryChartTickDto(position: 100, label: '11:00'),
+        ],
+      ),
+      chartFailed: false,
+      statsFailed: false,
+      continuousCharging: false,
+      chargingAnalysis: await getChargingAnalysis(),
+    );
+  }
+
+  @override
+  Future<AppSettingsDto> getSettings() async => AppSettingsDto(
+    preciseCurrent: false,
+    floatMonitorRunning: false,
+    accessibilityEnabled: true,
+    currentAdjusted: true,
+    liquidGlassMode: 'ultra',
+    themeMode: 'system',
+    versionName: '2.0.0',
+    versionCode: 200000,
+  );
+
+  @override
+  Future<void> setPreciseCurrent(bool enabled) async {}
+  @override
+  Future<void> setLiquidGlassMode(String mode) async {}
+  @override
+  Future<void> setThemeMode(String mode) async {}
+  @override
+  Future<bool> deleteAllHistoryData() async => true;
+  @override
+  Future<CurrentCalibrationDto> getCurrentCalibration({
+    required bool markAdjusted,
+  }) => Future.error(UnimplementedError());
+  @override
+  Future<CurrentCalibrationDto> setCurrentReverse(bool value) =>
+      Future.error(UnimplementedError());
+  @override
+  Future<CurrentCalibrationDto> setCurrentUnitUA(bool value) =>
+      Future.error(UnimplementedError());
+  @override
+  Future<CurrentCalibrationDto> setDualBattery(bool value) =>
+      Future.error(UnimplementedError());
+  @override
+  Future<CurrentCalibrationDto> autoAdjustCurrent() =>
+      Future.error(UnimplementedError());
+  @override
+  Future<bool> toggleFloatMonitor() async => false;
+  @override
+  Future<void> openAccessibilitySettings() async {}
+  @override
+  Future<void> openIgnoreBatteryOptimization() async {}
+  @override
+  Future<void> openBatteryUsageSettings() async {}
+  @override
+  Future<void> exitAppExcludeFromRecents() async {}
+  @override
+  Future<Map<String, String>> resolveAppIconPaths(
+    List<String> packageNames,
+  ) async => const {};
+
+  @override
+  void dispose() {
+    unawaited(_historyUpdatesController.close());
+  }
+}
+
+void main() {
+  testWidgets(
+    'Overview navigates to Power & Charging analysis and expands MultiLineChart',
+    (tester) async {
+      final repo = _M2FakeRepository();
+      addTearDown(repo.dispose);
+
+      await tester.pumpWidget(AltocumulusApp(repository: repo));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('耗电分析'));
+      await tester.pumpAndSettle();
+      expect(find.text('示例浏览器'), findsOneWidget);
+
+      await tester.tap(find.text('示例浏览器'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MultiLineChart), findsOneWidget);
+
+      await tester.tap(find.byTooltip('返回'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('充电分析'));
+      await tester.pumpAndSettle();
+      expect(find.text('功率/温度变化曲线'), findsOneWidget);
+      expect(find.text('电池健康估计'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'History tab supports detail push with plotWidthDp and long-press delete confirmation',
+    (tester) async {
+      final repo = _M2FakeRepository();
+      addTearDown(repo.dispose);
+
+      await tester.pumpWidget(AltocumulusApp(repository: repo));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('历史'));
+      await tester.pumpAndSettle();
+      expect(find.text('屏幕放电'), findsOneWidget);
+      expect(find.text('无线充电'), findsOneWidget);
+
+      // Push detail and verify plotWidthDp + asOf + HistoryBatteryChart.
+      await tester.tap(find.text('屏幕放电'));
+      await tester.pumpAndSettle();
+      expect(repo.lastPlotWidthDp, isNotNull);
+      expect(repo.lastPlotWidthDp!, greaterThan(200));
+      expect(find.byType(HistoryBatteryChart), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.textContaining('统计截止 2026-12-01 12:00'),
+        200,
+        scrollable: find.byType(Scrollable),
+      );
+      expect(find.textContaining('统计截止 2026-12-01 12:00'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('返回'));
+      await tester.pumpAndSettle();
+
+      // Long press to enter multi-select -> delete dialog -> confirms deletion.
+      await tester.longPress(find.text('屏幕放电'));
+      await tester.pumpAndSettle();
+      expect(find.text('已选择 1 项'), findsOneWidget);
+
+      final deleteButton = find.byTooltip('删除');
+      await tester.tap(deleteButton);
+      await tester.pumpAndSettle();
+      expect(find.text('确认删除选中的 1 条记录？'), findsOneWidget);
+
+      await tester.tap(find.text('删除'));
+      await tester.pumpAndSettle();
+      expect(repo.lastDeleted.length, 1);
+      expect(repo.lastDeleted.first.digest, 'd1');
+    },
+  );
+}

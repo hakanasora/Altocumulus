@@ -760,7 +760,9 @@ internal class AltocumulusBridgePlugin(
             usesUtcTime = chart.usesUtcTime,
             durationSeconds = chart.durationSeconds,
             contextRuns = visual.contextRuns.filter { it.size > 1 }.map { run ->
-                run.map { HistorySampleDto(it.chartTime.toDouble(), it.percentage.toLong()) }
+                HistorySampleRunDto(
+                    points = run.map { HistorySampleDto(it.chartTime.toDouble(), it.percentage.toLong()) }
+                )
             },
             selectedSegments = visual.selectedSegments.map { seg ->
                 HistoryChartSegmentDto(

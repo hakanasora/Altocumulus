@@ -1196,6 +1196,43 @@ data class HistorySampleDto (
 }
 
 /** Generated class from Pigeon that represents data sent in messages. */
+data class HistorySampleRunDto (
+  val points: List<HistorySampleDto>
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): HistorySampleRunDto {
+      val points = pigeonVar_list[0] as List<HistorySampleDto>
+      return HistorySampleRunDto(points)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      points,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as HistorySampleRunDto
+    return AltocumulusApiPigeonUtils.deepEquals(this.points, other.points)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + AltocumulusApiPigeonUtils.deepHash(this.points)
+    return result
+  }
+  override fun toString(): String {
+    return "HistorySampleRunDto(points=$points)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
 data class HistoryChartSegmentDto (
   val network: HistoryNetworkDto,
   val points: List<HistorySampleDto>
@@ -1324,7 +1361,7 @@ data class HistoryBatteryChartDto (
   val end: Double,
   val usesUtcTime: Boolean,
   val durationSeconds: Long,
-  val contextRuns: List<List<HistorySampleDto>>,
+  val contextRuns: List<HistorySampleRunDto>,
   val selectedSegments: List<HistoryChartSegmentDto>,
   val isolatedPoints: List<HistoryChartMarkerDto>,
   val endpoints: List<HistoryChartMarkerDto>,
@@ -1338,7 +1375,7 @@ data class HistoryBatteryChartDto (
       val end = pigeonVar_list[1] as Double
       val usesUtcTime = pigeonVar_list[2] as Boolean
       val durationSeconds = pigeonVar_list[3] as Long
-      val contextRuns = pigeonVar_list[4] as List<List<HistorySampleDto>>
+      val contextRuns = pigeonVar_list[4] as List<HistorySampleRunDto>
       val selectedSegments = pigeonVar_list[5] as List<HistoryChartSegmentDto>
       val isolatedPoints = pigeonVar_list[6] as List<HistoryChartMarkerDto>
       val endpoints = pigeonVar_list[7] as List<HistoryChartMarkerDto>
@@ -1726,35 +1763,40 @@ private open class AltocumulusApiPigeonCodec : StandardMessageCodec() {
       }
       153.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          HistoryChartSegmentDto.fromList(it)
+          HistorySampleRunDto.fromList(it)
         }
       }
       154.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          HistoryChartMarkerDto.fromList(it)
+          HistoryChartSegmentDto.fromList(it)
         }
       }
       155.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          HistoryChartTickDto.fromList(it)
+          HistoryChartMarkerDto.fromList(it)
         }
       }
       156.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          HistoryBatteryChartDto.fromList(it)
+          HistoryChartTickDto.fromList(it)
         }
       }
       157.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          HistoryDetailDto.fromList(it)
+          HistoryBatteryChartDto.fromList(it)
         }
       }
       158.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          AppSettingsDto.fromList(it)
+          HistoryDetailDto.fromList(it)
         }
       }
       159.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          AppSettingsDto.fromList(it)
+        }
+      }
+      160.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           CurrentCalibrationDto.fromList(it)
         }
@@ -1860,32 +1902,36 @@ private open class AltocumulusApiPigeonCodec : StandardMessageCodec() {
         stream.write(152)
         writeValue(stream, value.toList())
       }
-      is HistoryChartSegmentDto -> {
+      is HistorySampleRunDto -> {
         stream.write(153)
         writeValue(stream, value.toList())
       }
-      is HistoryChartMarkerDto -> {
+      is HistoryChartSegmentDto -> {
         stream.write(154)
         writeValue(stream, value.toList())
       }
-      is HistoryChartTickDto -> {
+      is HistoryChartMarkerDto -> {
         stream.write(155)
         writeValue(stream, value.toList())
       }
-      is HistoryBatteryChartDto -> {
+      is HistoryChartTickDto -> {
         stream.write(156)
         writeValue(stream, value.toList())
       }
-      is HistoryDetailDto -> {
+      is HistoryBatteryChartDto -> {
         stream.write(157)
         writeValue(stream, value.toList())
       }
-      is AppSettingsDto -> {
+      is HistoryDetailDto -> {
         stream.write(158)
         writeValue(stream, value.toList())
       }
-      is CurrentCalibrationDto -> {
+      is AppSettingsDto -> {
         stream.write(159)
+        writeValue(stream, value.toList())
+      }
+      is CurrentCalibrationDto -> {
+        stream.write(160)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
