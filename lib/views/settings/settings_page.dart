@@ -31,8 +31,6 @@ class _SettingsPageState extends State<SettingsPage>
   final ValueNotifier<bool> _loadingNotifier = ValueNotifier(false);
   AppSettingsDto? _settings;
   String? _errorMessage;
-  String? _statusNotice;
-  bool _statusIsWarning = false;
 
   @override
   void initState() {
@@ -86,6 +84,12 @@ class _SettingsPageState extends State<SettingsPage>
     }
   }
 
+  void _showNotice(String message, {BannerLevel level = BannerLevel.info}) {
+    if (mounted) {
+      BannerHost.maybeOf(context)?.show(message, level: level);
+    }
+  }
+
   Future<void> _togglePreciseCurrent(bool enabled) async {
     final current = _settings;
     if (current == null) {
@@ -102,9 +106,8 @@ class _SettingsPageState extends State<SettingsPage>
       }
       setState(() {
         _settings = current;
-        _statusNotice = '精准电流设置保存失败';
-        _statusIsWarning = true;
       });
+      _showNotice('精准电流设置保存失败', level: BannerLevel.warning);
     }
   }
 
@@ -120,16 +123,9 @@ class _SettingsPageState extends State<SettingsPage>
       }
       setState(() {
         _settings = _copySettings(current, floatMonitorRunning: running);
-        _statusNotice = null;
       });
     } catch (_) {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _statusNotice = '悬浮监视器切换失败';
-        _statusIsWarning = true;
-      });
+      _showNotice('悬浮监视器切换失败', level: BannerLevel.warning);
     }
   }
 
@@ -158,21 +154,12 @@ class _SettingsPageState extends State<SettingsPage>
     _loadingNotifier.value = true;
     try {
       final ok = await widget.repository.deleteAllHistoryData();
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _statusNotice = ok ? '已清除全部历史数据' : '清除失败，请重试';
-        _statusIsWarning = !ok;
-      });
+      _showNotice(
+        ok ? '已清除全部历史数据' : '清除失败，请重试',
+        level: ok ? BannerLevel.info : BannerLevel.warning,
+      );
     } catch (_) {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _statusNotice = '清除失败，请重试';
-        _statusIsWarning = true;
-      });
+      _showNotice('清除失败，请重试', level: BannerLevel.warning);
     } finally {
       if (mounted) {
         _loadingNotifier.value = false;
@@ -269,19 +256,11 @@ class _SettingsPageState extends State<SettingsPage>
     }
 
     return [
-      if (_statusNotice != null) ...[
-        SectionMessageCard(
-          title: _statusNotice!,
-          glyph: _statusIsWarning ? AppGlyphs.warning : AppGlyphs.info,
-          isWarning: _statusIsWarning,
-        ),
-        const SizedBox(height: 12),
-      ],
       ListenableBuilder(
         listenable: widget.themeController,
         builder: (context, _) => generateSection(
           title: '外观与液态玻璃',
-          atTop: _statusNotice == null,
+          atTop: true,
           items: [
             _OptionListItem<LiquidGlassMode>(
               leading: GlyphIcon(AppGlyphs.glassLayer, color: iconColor),

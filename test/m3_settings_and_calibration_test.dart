@@ -1,6 +1,7 @@
 import 'package:altocumulus/app/altocumulus_app.dart';
 import 'package:altocumulus/app/app_theme.dart';
 import 'package:altocumulus/bridge/altocumulus_repository.dart';
+import 'package:altocumulus/views/settings/settings_page.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/prism_ui.dart';
@@ -256,13 +257,26 @@ void main() {
         find.widgetWithText(ListFooter, '用于采集应用切换与充放电历史记录'),
         findsOneWidget,
       );
-      final clearTitle = tester.widget<Text>(find.text('清除全部历史数据'));
+      final clearOption = find.text('清除全部历史数据');
+      final clearTitle = tester.widget<Text>(clearOption);
       expect(clearTitle.style?.fontWeight, FontWeight.w400);
-      await tester.tap(find.text('清除全部历史数据'));
+      final clearPosition = tester.getTopLeft(clearOption);
+      await tester.tap(clearOption);
       await tester.pumpAndSettle();
       await tester.tap(find.text('清除'));
       await tester.pumpAndSettle();
       expect(repo.clearedHistory, isTrue);
+
+      final banner = find.text('已清除全部历史数据');
+      expect(
+        find.descendant(of: find.byType(BannerHost), matching: banner),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: find.byType(SettingsPage), matching: banner),
+        findsNothing,
+      );
+      expect(tester.getTopLeft(clearOption), clearPosition);
 
       await tester.scrollUntilVisible(
         find.text('电流调整与校准'),
@@ -274,6 +288,10 @@ void main() {
       expect(find.text('-520000 µA'), findsOneWidget);
       expect(find.widgetWithText(ListHeader, '校准参数'), findsOneWidget);
       expect(find.byType(Switch), findsNWidgets(3));
+      expect(banner.hitTestable(), findsOneWidget);
+      await tester.pump(BannerLevel.info.duration);
+      await tester.pumpAndSettle();
+      expect(banner, findsNothing);
 
       await tester.ensureVisible(find.text('自动校准电流参数'));
       await tester.pumpAndSettle();
