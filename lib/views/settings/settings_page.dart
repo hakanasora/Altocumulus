@@ -6,6 +6,7 @@ import 'package:prism_ui/prism_ui.dart';
 
 import '../../app/app_router.dart';
 import '../../app/app_theme.dart';
+import '../../app/precise_current_scope.dart';
 import '../../bridge/altocumulus_repository.dart';
 import '../../ui/icons/app_glyphs.dart';
 import '../../ui/widgets/app_scaffold.dart';
@@ -17,10 +18,12 @@ class SettingsPage extends StatefulWidget {
     super.key,
     required this.repository,
     required this.themeController,
+    required this.onPreciseCurrentChanged,
   });
 
   final AltocumulusRepository repository;
   final AppThemeController themeController;
+  final ValueChanged<bool> onPreciseCurrentChanged;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -30,6 +33,7 @@ class _SettingsPageState extends State<SettingsPage>
     with WidgetsBindingObserver {
   final ValueNotifier<bool> _loadingNotifier = ValueNotifier(false);
   AppSettingsDto? _settings;
+  bool? _pendingPreciseCurrent;
   String? _errorMessage;
 
   @override
@@ -91,23 +95,20 @@ class _SettingsPageState extends State<SettingsPage>
   }
 
   Future<void> _togglePreciseCurrent(bool enabled) async {
-    final current = _settings;
-    if (current == null) {
+    if (_pendingPreciseCurrent != null) {
       return;
     }
-    setState(() {
-      _settings = _copySettings(current, preciseCurrent: enabled);
-    });
+    final onChanged = widget.onPreciseCurrentChanged;
+    setState(() => _pendingPreciseCurrent = enabled);
     try {
       await widget.repository.setPreciseCurrent(enabled);
+      onChanged(enabled);
     } catch (_) {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _settings = current;
-      });
       _showNotice('精准电流设置保存失败', level: BannerLevel.warning);
+    } finally {
+      if (mounted) {
+        setState(() => _pendingPreciseCurrent = null);
+      }
     }
   }
 
@@ -180,10 +181,9 @@ class _SettingsPageState extends State<SettingsPage>
 
   static AppSettingsDto _copySettings(
     AppSettingsDto base, {
-    bool? preciseCurrent,
     bool? floatMonitorRunning,
   }) => AppSettingsDto(
-    preciseCurrent: preciseCurrent ?? base.preciseCurrent,
+    preciseCurrent: base.preciseCurrent,
     floatMonitorRunning: floatMonitorRunning ?? base.floatMonitorRunning,
     accessibilityEnabled: base.accessibilityEnabled,
     currentAdjusted: base.currentAdjusted,
@@ -287,24 +287,31 @@ class _SettingsPageState extends State<SettingsPage>
       ),
       generateSection(
         title: '电流与测量',
-        footer: '开启后以 mA / mW 展示实时采样值',
+        footer: '开启时显示 mA / mW，关闭时显示 A / W',
         last: true,
         items: [
-          DecorationListItem(
-            leading: GlyphIcon(AppGlyphs.bolt, color: iconColor),
-            title: const Text('精准电流显示'),
-            trailing: Switch(
-              value: settings.preciseCurrent,
-              semanticLabel: '精准电流显示',
-              onChanged: (value) => unawaited(_togglePreciseCurrent(value)),
-            ),
-          ),
           DecorationListItem(
             onPressed: () => unawaited(_openCurrentAdjust()),
             contentPadding: chevronPadding,
             leading: GlyphIcon(AppGlyphs.tune, color: iconColor),
             title: const Text('电流调整与校准'),
             trailing: chevron,
+          ),
+          DecorationListItem(
+            leading: GlyphIcon(AppGlyphs.bolt, color: iconColor),
+            title: const Text('精准电流显示'),
+            trailing: Switch(
+              value:
+                  _pendingPreciseCurrent ??
+                  PreciseCurrentScope.of(
+                    context,
+                    fallback: settings.preciseCurrent,
+                  ),
+              semanticLabel: '精准电流显示',
+              onChanged: _pendingPreciseCurrent == null
+                  ? (value) => unawaited(_togglePreciseCurrent(value))
+                  : null,
+            ),
           ),
         ],
       ),
@@ -332,7 +339,7 @@ class _SettingsPageState extends State<SettingsPage>
       ),
       generateSection(
         title: '后台与权限',
-        footer: '用于采集应用切换与充放电历史记录',
+        footer: '无障碍权限用于采集应用切换与充放电历史记录',
         last: true,
         items: [
           DecorationListItem(

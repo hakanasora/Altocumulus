@@ -204,6 +204,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('液态玻璃档位'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('电流调整与校准')).dy,
+        lessThan(tester.getTopLeft(find.text('精准电流显示')).dy),
+      );
+      const unitNote = '开启时显示 mA / mW，关闭时显示 A / W';
 
       final appearanceRow = find.widgetWithText(DecorationListItem, '外观模式');
       final plainGap =
@@ -211,12 +216,9 @@ void main() {
           tester.getRect(appearanceRow).bottom;
       final footerGap =
           tester.getRect(find.text('附加功能')).top -
-          tester.getRect(find.text('开启后以 mA / mW 展示实时采样值')).bottom;
+          tester.getRect(find.text(unitNote)).bottom;
       expect(footerGap, closeTo(plainGap, 0.01));
-      expect(
-        find.widgetWithText(ListFooter, '开启后以 mA / mW 展示实时采样值'),
-        findsOneWidget,
-      );
+      expect(find.widgetWithText(ListFooter, unitNote), findsOneWidget);
       expect(find.text('已校准'), findsNothing);
       expect(find.text('运行中'), findsNothing);
       expect(find.text('打开'), findsNothing);
@@ -254,7 +256,7 @@ void main() {
       await tester.ensureVisible(find.text('清除全部历史数据'));
       await tester.pumpAndSettle();
       expect(
-        find.widgetWithText(ListFooter, '用于采集应用切换与充放电历史记录'),
+        find.widgetWithText(ListFooter, '无障碍权限用于采集应用切换与充放电历史记录'),
         findsOneWidget,
       );
       final clearOption = find.text('清除全部历史数据');
@@ -278,12 +280,18 @@ void main() {
       );
       expect(tester.getTopLeft(clearOption), clearPosition);
 
+      final calibrationOption = find.text('电流调整与校准');
       await tester.scrollUntilVisible(
-        find.text('电流调整与校准'),
+        calibrationOption,
         -200,
         scrollable: settingsScrollable,
       );
-      await tester.tap(find.text('电流调整与校准'));
+      await Scrollable.ensureVisible(
+        tester.element(calibrationOption),
+        alignment: 0.35,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(calibrationOption);
       await tester.pumpAndSettle();
       expect(find.text('-520000 µA'), findsOneWidget);
       expect(find.widgetWithText(ListHeader, '校准参数'), findsOneWidget);

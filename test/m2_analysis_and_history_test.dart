@@ -12,6 +12,7 @@ class _M2FakeRepository extends AltocumulusRepository {
   HistoryFilterTierDto tier = HistoryFilterTierDto.off;
   bool hideWireless = false;
   int batteryStatus = 3;
+  bool preciseCurrent = false;
   List<DeletedSessionKeyDto> lastDeleted = const [];
   double? lastPlotWidthDp;
 
@@ -93,7 +94,7 @@ class _M2FakeRepository extends AltocumulusRepository {
       LiveBatterySnapshotDto(
         serviceCreated: true,
         currentAdjusted: true,
-        preciseCurrent: false,
+        preciseCurrent: preciseCurrent,
         currentUnitUA: true,
         capacity: 78,
         current: -600,
@@ -297,13 +298,18 @@ class _M2FakeRepository extends AltocumulusRepository {
       chartFailed: false,
       statsFailed: false,
       continuousCharging: false,
-      chargingAnalysis: await getChargingAnalysis(),
+      chargingAnalysis: ref.kind == SessionKindDto.charging
+          ? await getChargingAnalysis()
+          : null,
+      powerAnalysis: ref.kind == SessionKindDto.discharging
+          ? await getPowerConsumptionAnalysis()
+          : null,
     );
   }
 
   @override
   Future<AppSettingsDto> getSettings() async => AppSettingsDto(
-    preciseCurrent: false,
+    preciseCurrent: preciseCurrent,
     floatMonitorRunning: false,
     accessibilityEnabled: true,
     currentAdjusted: true,
@@ -314,7 +320,10 @@ class _M2FakeRepository extends AltocumulusRepository {
   );
 
   @override
-  Future<void> setPreciseCurrent(bool enabled) async {}
+  Future<void> setPreciseCurrent(bool enabled) async {
+    preciseCurrent = enabled;
+  }
+
   @override
   Future<void> setLiquidGlassMode(String mode) async {}
   @override
@@ -362,6 +371,11 @@ void main() {
   testWidgets(
     'Overview navigates to Power & Charging analysis and expands MultiLineChart',
     (tester) async {
+      tester.view
+        ..physicalSize = const Size(360, 800)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final repo = _M2FakeRepository();
       addTearDown(repo.dispose);
 
@@ -371,6 +385,9 @@ void main() {
       await tester.tap(find.text('耗电分析'));
       await tester.pumpAndSettle();
       expect(find.text('示例浏览器'), findsOneWidget);
+      expect(find.text('2.20 W'), findsOneWidget);
+      expect(find.text('0.18 W'), findsOneWidget);
+      expect(find.text('1.95 W · 35°C'), findsOneWidget);
 
       final appRow = tester.widget<prism.DecorationListItem>(
         find.ancestor(
@@ -396,11 +413,47 @@ void main() {
       await tester.tap(find.text('示例浏览器'));
       await tester.pumpAndSettle();
       expect(find.byType(MultiLineChart), findsOneWidget);
+      final maxPower = find.text('最高功耗 3.10 W');
+      final averagePower = find.text('平均功耗 1.95 W');
+      final maxTemperature = find.text('最高温度 38 °C');
+      final averageTemperature = find.text('平均温度 35 °C');
+      expect(
+        tester.getTopLeft(maxPower).dx,
+        tester.getTopLeft(maxTemperature).dx,
+      );
+      expect(
+        tester.getTopLeft(averagePower).dx,
+        tester.getTopLeft(averageTemperature).dx,
+      );
+      expect(
+        tester.getTopLeft(maxPower).dy,
+        tester.getTopLeft(averagePower).dy,
+      );
 
       expect(tester.getSize(find.byTooltip('返回')), const Size.square(44));
       await tester.tap(find.byTooltip('返回'));
       await tester.pumpAndSettle();
 
+      await tester.tap(find.text('设置'));
+      await tester.pumpAndSettle();
+      final preciseSwitch = find.byWidgetPredicate(
+        (widget) => widget is prism.Switch && widget.semanticLabel == '精准电流显示',
+      );
+      await tester.tap(preciseSwitch);
+      await tester.pumpAndSettle();
+      expect(repo.preciseCurrent, isTrue);
+      await tester.tap(find.text('概览'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('耗电分析'));
+      await tester.pumpAndSettle();
+      expect(find.text('2200 mW'), findsOneWidget);
+      expect(find.text('1950 mW · 35°C'), findsOneWidget);
+      await tester.tap(find.byTooltip('返回'));
+      await tester.pumpAndSettle();
+
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      await tester.pumpAndSettle();
       expect(find.text('充电分析'), findsNothing);
       repo.batteryStatus = 2;
       await tester.pump(const Duration(seconds: 2));
@@ -410,6 +463,8 @@ void main() {
       await tester.tap(find.text('充电分析'));
       await tester.pumpAndSettle();
       expect(find.text('电池充电曲线'), findsOneWidget);
+      expect(find.text('32000 mW'), findsOneWidget);
+      expect(find.text('18500 mW'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('电池健康估计'),
         250,
@@ -436,7 +491,7 @@ void main() {
       expect(find.text('屏幕放电'), findsOneWidget);
       expect(find.text('无线充电'), findsOneWidget);
 
-      // Push detail and verify plotWidthDp + asOf + HistoryBatteryChart.
+      // Push both detail types and verify the shared power formatting.
       await tester.tap(find.text('屏幕放电'));
       await tester.pumpAndSettle();
       expect(repo.lastPlotWidthDp, isNotNull);
@@ -455,7 +510,23 @@ void main() {
         tester.getTopLeft(find.byType(prism.Card).first).dx,
         lessThan(chartLeft),
       );
+      await tester.scrollUntilVisible(
+        find.text('2.20 W'),
+        160,
+        scrollable: find.byType(Scrollable),
+      );
+      expect(find.text('0.18 W'), findsOneWidget);
+      await tester.tap(find.byTooltip('返回'));
+      await tester.pumpAndSettle();
 
+      await tester.tap(find.text('无线充电'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('32.00 W'),
+        160,
+        scrollable: find.byType(Scrollable),
+      );
+      expect(find.text('18.50 W'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.textContaining('统计截止 2026-12-01 12:00'),
         200,

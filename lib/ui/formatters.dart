@@ -37,8 +37,6 @@ String formatCurrent(int currentValue, {required bool preciseCurrent}) {
   return '${(currentValue / 1000.0).toStringAsFixed(2)} A';
 }
 
-String formatWatts(int powerMw) => '${(powerMw / 1000.0).toStringAsFixed(2)}W';
-
 String batteryStatusLabel(int status) => switch (status) {
   batteryStatusFull => '已充满电',
   batteryStatusCharging => '充电中',

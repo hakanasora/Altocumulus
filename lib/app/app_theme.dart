@@ -110,8 +110,7 @@ class AppThemeController extends ChangeNotifier {
   LiquidGlassMode get liquidGlassMode => _liquidGlassMode;
   ThemeMode get themeMode => _themeMode;
 
-  Future<void> syncFromRepository(AltocumulusRepository repository) async {
-    final settings = await repository.getSettings();
+  void syncFromSettings(AppSettingsDto settings) {
     final nextGlass = LiquidGlassMode.fromStorage(settings.liquidGlassMode);
     final nextTheme = ThemeModeStorage.fromStorage(settings.themeMode);
     if (nextGlass == _liquidGlassMode && nextTheme == _themeMode) {

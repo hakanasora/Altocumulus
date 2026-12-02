@@ -5,6 +5,7 @@ import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../app/app_theme.dart';
+import '../../app/precise_current_scope.dart';
 import '../../bridge/altocumulus_repository.dart';
 import '../charts/cumulus_charts.dart';
 import '../formatters.dart';
@@ -29,13 +30,26 @@ class PowerStatsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final preciseCurrent = PreciseCurrentScope.of(context);
     return _StatGridCard(
       items: [
         StatGridItem(label: '亮屏耗电', value: '${screenOn.usedPercentage}%'),
-        StatGridItem(label: '亮屏平均功耗', value: '${screenOn.averagePower}mW'),
+        StatGridItem(
+          label: '亮屏平均功耗',
+          value: formatPower(
+            screenOn.averagePower,
+            preciseCurrent: preciseCurrent,
+          ),
+        ),
         StatGridItem(label: '亮屏时长', value: formatDuration(screenOn.duration)),
         StatGridItem(label: '熄屏耗电', value: '${screenOff.usedPercentage}%'),
-        StatGridItem(label: '熄屏平均功耗', value: '${screenOff.averagePower}mW'),
+        StatGridItem(
+          label: '熄屏平均功耗',
+          value: formatPower(
+            screenOff.averagePower,
+            preciseCurrent: preciseCurrent,
+          ),
+        ),
         StatGridItem(label: '熄屏时长', value: formatDuration(screenOff.duration)),
       ],
     );
@@ -49,6 +63,7 @@ class ChargingStatsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final preciseCurrent = PreciseCurrentScope.of(context);
     final pctDiff = stats.percentageDifference;
     final pctLabel = switch (pctDiff) {
       < 0 => '电量回落',
@@ -59,8 +74,17 @@ class ChargingStatsGrid extends StatelessWidget {
       items: [
         StatGridItem(label: '充电时长', value: formatDuration(stats.duration)),
         StatGridItem(label: pctLabel, value: '${pctDiff.abs()}%'),
-        StatGridItem(label: '最高充入功率', value: formatWatts(stats.maxPower)),
-        StatGridItem(label: '平均充入功率', value: formatWatts(stats.averagePower)),
+        StatGridItem(
+          label: '最高充入功率',
+          value: formatPower(stats.maxPower, preciseCurrent: preciseCurrent),
+        ),
+        StatGridItem(
+          label: '平均充入功率',
+          value: formatPower(
+            stats.averagePower,
+            preciseCurrent: preciseCurrent,
+          ),
+        ),
         StatGridItem(label: '最高温度', value: '${stats.maxTemperature}°C'),
         StatGridItem(label: '平均温度', value: '${stats.averageTemperature}°C'),
       ],
@@ -307,6 +331,11 @@ class _AppUsageTileState extends State<AppUsageTile> {
     final colorScheme = context.colorScheme;
     final entry = widget.entry;
     final report = entry.report;
+    final preciseCurrent = PreciseCurrentScope.of(context);
+    final averagePower = formatPower(
+      report.averagePower,
+      preciseCurrent: preciseCurrent,
+    );
     final iconPath = widget.resolvedIconPath ?? entry.iconPath;
     final usagePercent = appUsagePercentText(
       report.averagePower,
@@ -362,7 +391,7 @@ class _AppUsageTileState extends State<AppUsageTile> {
                           ),
                     ),
                     Text(
-                      '${report.averagePower}mW · ${report.averageTemperature}°C',
+                      '$averagePower · ${report.averageTemperature}°C',
                       style: AppTextStyle.footnote.of(context).toLighter,
                     ),
                   ],
@@ -392,18 +421,14 @@ class _AppUsageTileState extends State<AppUsageTile> {
                             height: 128,
                           ),
                           const SizedBox(height: 8),
-                          Text(
-                            '最高功耗: ${report.maxPower} mW, 平均功耗: ${report.averagePower} mW',
-                            style: AppTextStyle.caption1
-                                .of(context)
-                                .copyWith(color: colorScheme.onSurfaceVariant),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '最高温度: ${report.maxTemperature} °C, 平均温度: ${report.averageTemperature} °C',
-                            style: AppTextStyle.caption1
-                                .of(context)
-                                .copyWith(color: colorScheme.onSurfaceVariant),
+                          _AppUsageStats(
+                            maxPower: formatPower(
+                              report.maxPower,
+                              preciseCurrent: preciseCurrent,
+                            ),
+                            averagePower: averagePower,
+                            maxTemperature: report.maxTemperature,
+                            averageTemperature: report.averageTemperature,
                           ),
                         ],
                       ),
@@ -412,6 +437,56 @@ class _AppUsageTileState extends State<AppUsageTile> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _AppUsageStats extends StatelessWidget {
+  const _AppUsageStats({
+    required this.maxPower,
+    required this.averagePower,
+    required this.maxTemperature,
+    required this.averageTemperature,
+  });
+
+  final String maxPower;
+  final String averagePower;
+  final int maxTemperature;
+  final int averageTemperature;
+
+  @override
+  Widget build(BuildContext context) {
+    return DefaultTextStyle(
+      style: context.listCaptionStyle.copyWith(
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+      child: Table(
+        defaultVerticalAlignment: TableCellVerticalAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          TableRow(
+            children: [
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 8),
+                child: Text('最高功耗 $maxPower'),
+              ),
+              Text('平均功耗 $averagePower'),
+            ],
+          ),
+          TableRow(
+            children: [
+              Padding(
+                padding: const EdgeInsetsDirectional.only(top: 4, end: 8),
+                child: Text('最高温度 $maxTemperature °C'),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('平均温度 $averageTemperature °C'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

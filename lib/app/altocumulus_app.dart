@@ -14,6 +14,7 @@ import '../views/home/home_shell.dart';
 import '../views/settings/current_adjust_page.dart';
 import '../views/settings/settings_page.dart';
 import 'app_theme.dart';
+import 'precise_current_scope.dart';
 
 class AltocumulusApp extends StatefulWidget {
   const AltocumulusApp({
@@ -42,6 +43,7 @@ class AltocumulusApp extends StatefulWidget {
 class _AltocumulusAppState extends State<AltocumulusApp> {
   late final AppThemeController _themeController;
   late final bool _ownsThemeController;
+  bool? _preciseCurrent;
   late final ThemeData _lightTheme = buildAppTheme(Brightness.light);
   late final ThemeData _darkTheme = buildAppTheme(Brightness.dark);
 
@@ -50,14 +52,27 @@ class _AltocumulusAppState extends State<AltocumulusApp> {
     super.initState();
     _ownsThemeController = widget.themeController == null;
     _themeController = widget.themeController ?? AppThemeController();
-    unawaited(_syncTheme());
+    unawaited(_syncSettings());
   }
 
-  Future<void> _syncTheme() async {
+  Future<void> _syncSettings() async {
     try {
-      await _themeController.syncFromRepository(widget.repository);
+      final settings = await widget.repository.getSettings();
+      if (!mounted) {
+        return;
+      }
+      if (_preciseCurrent == null) {
+        _updatePreciseCurrent(settings.preciseCurrent);
+      }
+      _themeController.syncFromSettings(settings);
     } catch (_) {
-      // Keep default system/ultra theme when host bridge is unavailable in tests.
+      // Keep display defaults when the host bridge is unavailable.
+    }
+  }
+
+  void _updatePreciseCurrent(bool enabled) {
+    if (mounted && _preciseCurrent != enabled) {
+      setState(() => _preciseCurrent = enabled);
     }
   }
 
@@ -99,7 +114,10 @@ class _AltocumulusAppState extends State<AltocumulusApp> {
                     ? Brightness.light
                     : Brightness.dark,
               ),
-              child: child!,
+              child: PreciseCurrentScope(
+                enabled: _preciseCurrent,
+                child: child!,
+              ),
             ),
           );
         },
@@ -123,6 +141,7 @@ class _AltocumulusAppState extends State<AltocumulusApp> {
               (_) => SettingsPage(
                 repository: widget.repository,
                 themeController: _themeController,
+                onPreciseCurrentChanged: _updatePreciseCurrent,
               ),
         ),
       ),
