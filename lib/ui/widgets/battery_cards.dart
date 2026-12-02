@@ -428,37 +428,17 @@ class _AppIconBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
-    final hasFile =
-        iconPath != null &&
-        iconPath!.isNotEmpty &&
-        File(iconPath!).existsSync();
-    return ClipRSuperellipse(
-      borderRadius: AppRadius.all(AppCorner.fit(_size)),
-      child: Container(
-        width: _size,
-        height: _size,
-        color: colorScheme.surfaceContainerHighest,
-        child: hasFile
-            ? Image.file(
-                File(iconPath!),
-                width: _size,
-                height: _size,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => Image.asset(
-                  _fallbackAsset,
-                  width: _size,
-                  height: _size,
-                  fit: BoxFit.cover,
-                ),
-              )
-            : Image.asset(
-                _fallbackAsset,
-                width: _size,
-                height: _size,
-                fit: BoxFit.cover,
-              ),
-      ),
+    final path = iconPath;
+    final fallback = Image.asset(_fallbackAsset, fit: BoxFit.contain);
+    return SizedBox.square(
+      dimension: _size,
+      child: path == null || path.isEmpty
+          ? fallback
+          : Image.file(
+              File(path),
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => fallback,
+            ),
     );
   }
 }

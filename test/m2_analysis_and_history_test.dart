@@ -379,16 +379,19 @@ void main() {
         ),
       );
       expect(appRow.leading, isNotNull);
-      final appIconClip = tester.widget<ClipRSuperellipse>(
+      final appIcon = find.descendant(
+        of: find.byWidget(appRow.leading!),
+        matching: find.byType(Image),
+      );
+      expect(tester.getSize(appIcon), const Size.square(40));
+      expect(tester.widget<Image>(appIcon).fit, BoxFit.contain);
+      expect(
         find.descendant(
-          of: find.ancestor(
-            of: find.text('示例浏览器'),
-            matching: find.byType(prism.DecorationListItem),
-          ),
+          of: find.byWidget(appRow.leading!),
           matching: find.byType(ClipRSuperellipse),
         ),
+        findsNothing,
       );
-      expect(appIconClip.borderRadius, prism.AppRadius.all(prism.AppCorner.fit(40)));
 
       await tester.tap(find.text('示例浏览器'));
       await tester.pumpAndSettle();
@@ -441,6 +444,17 @@ void main() {
       expect(find.byType(HistoryBatteryChart), findsOneWidget);
       final detailHeadline = tester.widget<Text>(find.text('放电记录详情'));
       expect(detailHeadline.style?.fontSize, prism.AppTextStyle.title1.size);
+      final chartLeft = tester.getTopLeft(find.text('使用时长').first).dx;
+      for (final label in ['放电记录详情', '今天 10:00 - 11:00']) {
+        expect(
+          tester.getTopLeft(find.text(label)).dx,
+          closeTo(chartLeft, 0.01),
+        );
+      }
+      expect(
+        tester.getTopLeft(find.byType(prism.Card).first).dx,
+        lessThan(chartLeft),
+      );
 
       await tester.scrollUntilVisible(
         find.textContaining('统计截止 2026-12-01 12:00'),
@@ -594,16 +608,19 @@ void main() {
         ),
       );
       expect(appRow.leading, isNotNull);
-      final appIconClip = tester.widget<ClipRSuperellipse>(
+      final appIcon = find.descendant(
+        of: find.byWidget(appRow.leading!),
+        matching: find.byType(Image),
+      );
+      expect(tester.getSize(appIcon), const Size.square(40));
+      expect(tester.widget<Image>(appIcon).fit, BoxFit.contain);
+      expect(
         find.descendant(
-          of: find.ancestor(
-            of: find.text('示例浏览器'),
-            matching: find.byType(prism.DecorationListItem),
-          ),
+          of: find.byWidget(appRow.leading!),
           matching: find.byType(ClipRSuperellipse),
         ),
+        findsNothing,
       );
-      expect(appIconClip.borderRadius, prism.AppRadius.all(prism.AppCorner.fit(40)));
       expect(find.byTooltip('筛选'), findsNothing);
 
       await tester.tap(find.byTooltip('返回'));
