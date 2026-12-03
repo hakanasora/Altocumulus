@@ -908,59 +908,67 @@ class _HistorySessionCard extends StatelessWidget {
                 alignment: start,
                 child: child,
               ),
-              child: GestureDetector(
-                onLongPress: onLongPress,
-                child: Card(
-                  radius: AppCorner.xl,
-                  onPressed: onTap,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: insets.leading,
-                    vertical: 12,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 4,
-                              crossAxisAlignment: WrapCrossAlignment.center,
+              child: MergeSemantics(
+                child: Semantics(
+                  checked: selectionActive ? selected : null,
+                  child: GestureDetector(
+                    onLongPress: onLongPress,
+                    child: Card(
+                      radius: AppCorner.xl,
+                      onPressed: onTap,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: insets.leading,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  row.title,
-                                  style: AppTextStyle.headline.of(context),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      row.title,
+                                      style: AppTextStyle.headline.of(context),
+                                    ),
+                                    HistoryLevelBadge(
+                                      kind: row.ref.kind,
+                                      firstPercentage: row.firstPercentage,
+                                      lastPercentage: row.lastPercentage,
+                                      compact: true,
+                                    ),
+                                    if (isWireless) const _WirelessBadge(),
+                                  ],
                                 ),
-                                HistoryLevelBadge(
-                                  kind: row.ref.kind,
-                                  firstPercentage: row.firstPercentage,
-                                  lastPercentage: row.lastPercentage,
-                                  compact: true,
-                                ),
-                                if (isWireless) const _WirelessBadge(),
+                                const SizedBox(height: 4),
+                                Text(row.timeRange, style: secondaryStyle),
                               ],
                             ),
-                            const SizedBox(height: 4),
-                            Text(row.timeRange, style: secondaryStyle),
-                          ],
-                        ),
+                          ),
+                          const SizedBox(width: 8),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: width / 3),
+                            child: Text(
+                              row.durationText,
+                              style: secondaryStyle,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          FadeTransition(
+                            opacity: ReverseAnimation(selectionProgress),
+                            child: GlyphIcon(
+                              Glyphs.chevronForward,
+                              size: 16,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: width / 3),
-                        child: Text(row.durationText, style: secondaryStyle),
-                      ),
-                      const SizedBox(width: 4),
-                      FadeTransition(
-                        opacity: ReverseAnimation(selectionProgress),
-                        child: GlyphIcon(
-                          Glyphs.chevronForward,
-                          size: 16,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -968,7 +976,6 @@ class _HistorySessionCard extends StatelessWidget {
             PositionedDirectional(
               end: 0,
               child: ExcludeSemantics(
-                excluding: !selectionActive,
                 child: IgnorePointer(
                   ignoring: !selectionActive,
                   child: AnimatedBuilder(

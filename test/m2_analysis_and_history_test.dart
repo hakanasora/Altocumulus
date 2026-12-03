@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show CheckedState;
 
 import 'package:altocumulus/app/altocumulus_app.dart';
 import 'package:altocumulus/bridge/altocumulus_repository.dart';
@@ -598,6 +599,10 @@ void main() {
     expect(during.left, closeTo(before.left, 0.01));
     await tester.pumpAndSettle();
     expect(identical(tester.renderObject(filter), filterRenderBefore), isTrue);
+    expect(
+      tester.getSemantics(card).getSemanticsData().flagsCollection.isChecked,
+      CheckedState.isTrue,
+    );
     expect(
       find.ancestor(
         of: find.text('全选'),
