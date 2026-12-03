@@ -7,6 +7,28 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BatteryStatsRecordAnalysisTest {
+    @Test fun screenAndAppEnergyUseTheSameObservedIntervals() {
+        val now = GetTimeStamp()
+        val rows = (0..12).map { index ->
+            BatteryStatsItem(
+                timestamp = now - 36 + if (index == 0) 0 else index * 2 + 12,
+                packageName = "app",
+                batteryStatus = BatteryManager.BATTERY_STATUS_DISCHARGING,
+                batteryPercentage = 90 - index,
+                batteryPower = when (index) {
+                    0 -> -1000
+                    12 -> -90000
+                    else -> -5000
+                },
+                powerConnected = 0
+            )
+        }
+        val report = BatteryStatsRecordAnalysis(rows).analyzePowerConsumption(5000)
+        val app = report.appStats.getValue("app")
+        assertEquals(report.screenOn.duration, app.duration)
+        assertEquals(app.averagePower, report.screenOn.averagePower)
+    }
+
     @Test fun overviewChartMarksMissingObservationsEvenWhenLevelDidNotChange() {
         val now = GetTimeStamp()
         val rows = listOf(

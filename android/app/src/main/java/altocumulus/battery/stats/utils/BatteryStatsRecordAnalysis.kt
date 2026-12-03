@@ -168,6 +168,9 @@ internal fun BatteryStatsItem.isDischarging(): Boolean =
         (batteryStatus == BatteryManager.BATTERY_STATUS_DISCHARGING ||
             batteryStatus == BatteryManager.BATTERY_STATUS_NOT_CHARGING)
 
+private fun BatteryStatsItem.measuredDischargePower(): Int? =
+    measuredPower?.takeIf { it <= 0 }?.let { -it }
+
 data class BatteryStatsReport(
     var duration: Long = 0L,
     var percentageDifference: Int = 0,
@@ -421,19 +424,6 @@ class BatteryStatsRecordAnalysis private constructor(
         return percentageDataPoints
     }
 
-    private fun calculateScreenOnAveragePower(): Double? {
-        var totalPower = 0.0
-        var recordNum = 0
-        for (record in selectedDischargingRecords) {
-            val power = record.measuredPower
-            if (record !== endpointRecord && record.packageName != "standby" && power != null && power <= 0) {
-                totalPower += -power.toDouble()
-                recordNum++
-            }
-        }
-        return if (recordNum > 0) totalPower / recordNum else null
-    }
-
     private fun estimateScreenOffDuration(
         currentRecord: BatteryStatsItem,
         nextRecord: BatteryStatsItem
@@ -466,6 +456,8 @@ class BatteryStatsRecordAnalysis private constructor(
     ): ScreenPowerSummary {
         var screenOnDuration = 0L
         var screenOffDuration = 0L
+        var measuredScreenOnDuration = 0L
+        var screenOnEnergy = 0.0
         var totalUsedPercentage = 0
         var screenOffUsedPercentage = 0.0
         for (i in 0 until selectedDischargingRecords.lastIndex) {
@@ -477,8 +469,13 @@ class BatteryStatsRecordAnalysis private constructor(
             }
 
             val intervalScreenOffDuration = estimateScreenOffDuration(currentRecord, nextRecord)
+            val intervalScreenOnDuration = intervalDuration - intervalScreenOffDuration
             screenOffDuration += intervalScreenOffDuration
-            screenOnDuration += intervalDuration - intervalScreenOffDuration
+            screenOnDuration += intervalScreenOnDuration
+            currentRecord.measuredDischargePower()?.let { power ->
+                screenOnEnergy += power.toDouble() * intervalScreenOnDuration
+                measuredScreenOnDuration += intervalScreenOnDuration
+            }
 
             val intervalUsedPercentage =
                 (currentRecord.batteryPercentage - nextRecord.batteryPercentage).coerceAtLeast(0)
@@ -489,13 +486,16 @@ class BatteryStatsRecordAnalysis private constructor(
 
         val roundedScreenOffUsedPercentage =
             screenOffUsedPercentage.roundToInt().coerceIn(0, totalUsedPercentage)
-        val screenOnAveragePower = calculateScreenOnAveragePower()
-        val screenOnEnergy = (screenOnAveragePower ?: 0.0) * screenOnDuration
+        val screenOnAveragePower = when {
+            screenOnDuration == 0L -> 0
+            measuredScreenOnDuration > 0L -> (screenOnEnergy / measuredScreenOnDuration).toInt()
+            else -> null
+        }
         val totalEnergy = batteryEnergyCapacityMwh.coerceAtLeast(0.0) *
                 totalUsedPercentage / 100.0 * SECONDS_PER_HOUR
         val screenOffAveragePower = if (screenOffDuration == 0L) {
             0
-        } else if (batteryEnergyCapacityMwh > 0.0 && (screenOnDuration == 0L || screenOnAveragePower != null)) {
+        } else if (batteryEnergyCapacityMwh > 0.0 && measuredScreenOnDuration == screenOnDuration) {
             ((totalEnergy - screenOnEnergy) / screenOffDuration)
                 .coerceAtLeast(0.0)
                 .toInt()
@@ -507,7 +507,7 @@ class BatteryStatsRecordAnalysis private constructor(
             screenOn = ScreenPowerStats(
                 duration = screenOnDuration,
                 usedPercentage = totalUsedPercentage - roundedScreenOffUsedPercentage,
-                averagePower = if (screenOnDuration == 0L) 0 else screenOnAveragePower?.toInt()
+                averagePower = screenOnAveragePower
             ),
             screenOff = ScreenPowerStats(
                 duration = screenOffDuration,
@@ -582,7 +582,7 @@ class BatteryStatsRecordAnalysis private constructor(
 
         fun add(sample: BatteryStatsItem, screenOnSeconds: Long, used: Double) {
             count++
-            val power = sample.measuredPower?.let { (-it).coerceAtLeast(0) }
+            val power = sample.measuredDischargePower()
             if (power != null) maxPower = maxOf(maxPower ?: power, power)
             maxTemperature = maxOf(maxTemperature, sample.batteryTemperature)
             if (screenOnSeconds == 0L) return
