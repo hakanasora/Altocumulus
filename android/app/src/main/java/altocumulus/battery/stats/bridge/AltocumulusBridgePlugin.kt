@@ -82,54 +82,30 @@ internal class AltocumulusBridgePlugin(
     ) {
         launchCallback(callback) {
             val snapshot = readLiveSnapshot()
-            var usedPercentage = 0
-            var screenOnDuration = 0L
-            var remainingUsageTime = 0L
-            var chartPoints: List<ChartPointDto> = emptyList()
-            var activeCharging: ActiveChargingSummaryDto? = null
-
             val isChargingStatus = snapshot.batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING.toLong() ||
                 snapshot.batteryStatus == BatteryManager.BATTERY_STATUS_FULL.toLong()
-            if (include24hChartOnly || isChargingStatus) {
+            val chartPoints = if (include24hChartOnly || isChargingStatus || includeUsageReport) {
                 val rows = BatteryStatsRecorder.getRecentRecords(HOME_CHART_WINDOW_SECONDS)
-                val points = BatteryStatsRecordAnalysis(rows).calculateUsagePercentageDataPoints()
-                chartPoints = toChartPoints(points)
-                if (includeUsageReport) {
-                    val report = BatteryStatsRecordAnalysis(
-                        BatteryStatsRecorder.getLatestDischargingUsageRecords(HOME_CHART_WINDOW_SECONDS)
-                    ).analyzeUsage()
-                    usedPercentage = report.usedPercentage
-                    screenOnDuration = report.screenOnDuration
-                    remainingUsageTime = report.remainingUsageTime
-                }
-            } else if (includeUsageReport) {
-                val report = BatteryStatsRecordAnalysis(
-                    BatteryStatsRecorder.getLatestDischargingUsageRecords(HOME_CHART_WINDOW_SECONDS)
-                ).analyzeUsage()
-                usedPercentage = report.usedPercentage
-                screenOnDuration = report.screenOnDuration
-                remainingUsageTime = report.remainingUsageTime
-                chartPoints = toChartPoints(report.percentageDataPoints)
-            }
-
-            if (includeChargingSummary) {
-                val summary = BatteryStatsRecordAnalysis(
-                    BatteryStatsRecorder.getActiveChargingRecords()
-                ).analyzeActiveCharging()
-                if (summary != null) {
-                    activeCharging = ActiveChargingSummaryDto(
-                        chargedPercentage = summary.chargedPercentage.toLong(),
-                        duration = summary.duration,
-                        averagePower = summary.averagePower.toLong()
+                toChartPoints(BatteryStatsRecordAnalysis(rows).calculateUsagePercentageDataPoints())
+            } else emptyList()
+            val usage = if (includeUsageReport) {
+                BatteryStatsRecordAnalysis(BatteryStatsRecorder.getLatestDischargingSessionRecords()).analyzeUsage()
+            } else null
+            val activeCharging = if (includeChargingSummary) {
+                BatteryStatsRecordAnalysis(BatteryStatsRecorder.getActiveChargingRecords()).analyzeActiveCharging()?.let {
+                    ActiveChargingSummaryDto(
+                        chargedPercentage = it.chargedPercentage.toLong(),
+                        duration = it.duration,
+                        averagePower = it.averagePower.toLong()
                     )
                 }
-            }
+            } else null
 
             HomeSummaryDto(
                 snapshot = snapshot,
-                usedPercentage = usedPercentage.toLong(),
-                screenOnDuration = screenOnDuration,
-                remainingUsageTime = remainingUsageTime,
+                usedPercentage = usage?.usedPercentage?.toLong() ?: 0L,
+                screenOnDuration = usage?.screenOnDuration ?: 0L,
+                remainingUsageTime = if (isChargingStatus) 0L else usage?.remainingUsageTime ?: 0L,
                 percentageDataPoints = chartPoints,
                 activeCharging = activeCharging
             )

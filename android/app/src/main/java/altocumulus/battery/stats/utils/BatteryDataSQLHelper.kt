@@ -371,54 +371,6 @@ class BatteryDataSQLHelper(context: Context) :
         }
     }
 
-    internal fun readLatestDischargingUsageRecords(now: Long, chartWindowSeconds: Long): List<BatteryStatsItem> = try {
-        val database = readableDatabase
-        val cutoff = now - chartWindowSeconds
-        val legacyOffset = legacyClock(now) - now
-        val result = mutableListOf<BatteryStatsItem>()
-        var cursorSampleId: Long? = null
-        var sawDischarging = false
-        var dischargingEnded = false
-        while (true) {
-            var reachedStop = false
-            val pageCount = database.query(
-                tableName,
-                columns,
-                cursorSampleId?.let { "sampleId < ?" },
-                cursorSampleId?.let { arrayOf(it.toString()) },
-                null,
-                null,
-                "sampleId DESC",
-                BACKWARD_PAGE_SIZE.toString()
-            ).use { cursor ->
-                while (cursor.moveToNext()) {
-                    val item = cursor.toRecord()
-                    cursorSampleId = item.sampleId
-                    val itemDischarging = item.isDischarging()
-                    if (!dischargingEnded) {
-                        if (itemDischarging) {
-                            sawDischarging = true
-                        } else if (sawDischarging) {
-                            dischargingEnded = true
-                        }
-                    }
-                    val wallTime = item.timestamp - if (item.elapsedRealtimeMs == null) legacyOffset else 0L
-                    if (dischargingEnded && wallTime <= cutoff) {
-                        reachedStop = true
-                        break
-                    }
-                    result.add(item)
-                }
-                cursor.count
-            }
-            if (reachedStop || pageCount < BACKWARD_PAGE_SIZE) break
-        }
-        result.asReversed()
-    } catch (e: Exception) {
-        e.printStackTrace()
-        emptyList()
-    }
-
     internal fun readLatestDischargingSessionRecords(): List<BatteryStatsItem> = try {
         val database = readableDatabase
         val result = mutableListOf<BatteryStatsItem>()

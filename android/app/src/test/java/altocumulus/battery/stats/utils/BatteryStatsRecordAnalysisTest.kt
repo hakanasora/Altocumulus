@@ -557,5 +557,9 @@ class BatteryStatsRecordAnalysisTest {
             fullAnalyzer.analyzeUsage(),
             BatteryStatsRecordAnalysis(usageSuffix).analyzeUsage()
         )
+        assertEquals(
+            fullAnalyzer.calculateUsagePercentageDataPoints(),
+            BatteryStatsRecordAnalysis(usageSuffix).calculateUsagePercentageDataPoints()
+        )
     }
 }

@@ -178,7 +178,6 @@ data class BatteryStatsReport(
 
 data class BatteryUsageReport(
     val usedPercentage: Int = 0,
-    val percentageDataPoints: DataPointList = listOf(),
     val screenOnDuration: Long = 0L,
     val remainingUsageTime: Long = 0L
 )
@@ -308,7 +307,6 @@ class BatteryStatsRecordAnalysis private constructor(
         val screenStats = calculateScreenPowerStats()
         return BatteryUsageReport(
             usedPercentage = screenStats.screenOn.usedPercentage + screenStats.screenOff.usedPercentage,
-            percentageDataPoints = calculateUsagePercentageDataPoints(),
             screenOnDuration = screenStats.screenOn.duration,
             remainingUsageTime = calculateRemainingUsageTime()
         )

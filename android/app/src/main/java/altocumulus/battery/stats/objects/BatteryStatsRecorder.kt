@@ -39,8 +39,6 @@ object BatteryStatsRecorder {
     internal fun getActiveChargingRecords(): List<BatteryStatsItem> = sqlHelper?.readActiveChargingRecords().orEmpty()
     internal fun getRecentRecords(windowSeconds: Long): List<BatteryStatsItem> =
         sqlHelper?.readRecentRecords(GetTimeStamp(), windowSeconds).orEmpty()
-    internal fun getLatestDischargingUsageRecords(windowSeconds: Long): List<BatteryStatsItem> =
-        sqlHelper?.readLatestDischargingUsageRecords(GetTimeStamp(), windowSeconds).orEmpty()
     internal fun getLatestDischargingSessionRecords(): List<BatteryStatsItem> =
         sqlHelper?.readLatestDischargingSessionRecords().orEmpty()
     internal fun getLatestChargingSessionRecords(): List<BatteryStatsItem> =
