@@ -12,11 +12,13 @@ import altocumulus.battery.stats.utils.DeletedSessionKey
 import altocumulus.battery.stats.utils.GetTimeStamp
 import altocumulus.battery.stats.utils.HistorySnapshotStore
 import java.util.concurrent.Executors
+import kotlin.random.Random
 
 object BatteryStatsRecorder {
     @Volatile private var sqlHelper: BatteryDataSQLHelper? = null
     @Volatile private var history: HistorySnapshotStore? = null
     private val writer = Executors.newSingleThreadExecutor()
+    private val captureWrites = CaptureWrites()
 
     @Synchronized
     fun init(context: Context) {
@@ -28,7 +30,8 @@ object BatteryStatsRecorder {
 
     fun addItem(item: BatteryStatsItem) {
         writer.execute {
-            sqlHelper?.insert(item)?.let { history?.committed(it) }
+            val database = sqlHelper ?: return@execute
+            captureWrites.insert(item, database::insert)?.let { history?.committed(it) }
         }
     }
 
@@ -87,5 +90,20 @@ object BatteryStatsRecorder {
             }
             Handler(Looper.getMainLooper()).post { onComplete(succeeded) }
         }
+    }
+}
+
+internal class CaptureWrites {
+    private var replacement: Pair<Long, Long>? = null
+
+    fun insert(item: BatteryStatsItem, insert: (BatteryStatsItem) -> BatteryStatsItem?): BatteryStatsItem? {
+        val captureId = replacement?.takeIf { it.first == item.captureId }?.second
+        val committed = insert(if (captureId == null) item else item.copy(captureId = captureId))
+        if (committed == null) {
+            replacement = item.captureId to Random.nextLong(1, Long.MAX_VALUE)
+        } else if (captureId == null) {
+            replacement = null
+        }
+        return committed
     }
 }

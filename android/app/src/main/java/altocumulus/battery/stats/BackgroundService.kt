@@ -15,6 +15,8 @@ import android.content.IntentFilter
 import android.hardware.display.DisplayManager
 import android.os.BatteryManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.view.Display
@@ -31,12 +33,15 @@ import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
+private const val BATTERY_SEQUENCE_EXTRA = "seq"
+
 @SuppressLint("AccessibilityPolicy")
 class BackgroundService : AccessibilityService() {
     companion object {
         private const val RECORD_INTERVAL_SCREEN_ON_MS = 2000L
         private const val RECORD_INTERVAL_SCREEN_OFF_MS = 10000L
         private const val SCREEN_STATE_SETTLE_MS = 10000L
+        private const val POWER_EDGE_TELEMETRY_WAIT_MS = 1000L
         private val sampler = ScheduledThreadPoolExecutor(1) { task ->
             Thread(task, "BatteryStatsSampler")
         }.apply {
@@ -60,6 +65,11 @@ class BackgroundService : AccessibilityService() {
 
         @Volatile
         var foregroundPackage: String? = null
+
+        var lastPowerEdgeSequence: Int? = null
+
+        @Volatile
+        var pendingPowerEdge: PowerObservation? = null
     }
 
     private data class ObservationTime(
@@ -67,29 +77,68 @@ class BackgroundService : AccessibilityService() {
         val elapsedMs: Long = SystemClock.elapsedRealtime()
     )
 
+    private enum class PowerEdge(val code: Int, val connected: Int) {
+        CONNECTED(1, 1), DISCONNECTED(2, 0)
+    }
+
+    private data class PowerObservation(val edge: PowerEdge, val time: ObservationTime, val sequence: Int?) {
+        fun accepts(telemetry: Intent): Boolean {
+            val telemetrySequence = telemetry.batterySequence()
+            return telemetry.powerConnected() == edge.connected &&
+                (sequence == null || telemetrySequence == null || sequence == telemetrySequence) &&
+                SystemClock.elapsedRealtime() - time.elapsedMs in 0L..POWER_EDGE_TELEMETRY_WAIT_MS
+        }
+    }
+
     @Volatile
     private var activeCapture: Capture? = null
     private var periodic: ScheduledFuture<*>? = null
     private var receiverRegistered = false
     private var lastBatteryBroadcast: Intent? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val powerReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            val event = when (intent?.action) {
+            val capture = activeCapture ?: return
+            val edge = when (intent?.action) {
                 Intent.ACTION_BATTERY_CHANGED -> {
                     lastBatteryBroadcast = intent
+                    val pending = capture.pendingPowerEdge
+                    if (pending != null && pending.accepts(intent)) {
+                        finishPowerObservation(capture, pending, intent)
+                    }
                     return
                 }
-                Intent.ACTION_POWER_CONNECTED -> 1
-                Intent.ACTION_POWER_DISCONNECTED -> 2
+                Intent.ACTION_POWER_CONNECTED -> PowerEdge.CONNECTED
+                Intent.ACTION_POWER_DISCONNECTED -> PowerEdge.DISCONNECTED
                 else -> return
             }
-            val capture = activeCapture ?: return
-            val time = ObservationTime()
-            val telemetry = lastBatteryBroadcast
-            sampler.execute {
-                addRecordItem(capture, time, event, telemetry)
+            val sequence = intent.batterySequence()
+            val previousSequence = capture.lastPowerEdgeSequence
+            if (sequence != null) {
+                if (previousSequence != null && sequence - previousSequence <= 0) return
+                capture.lastPowerEdgeSequence = sequence
+            }
+            capture.pendingPowerEdge?.let { finishPowerObservation(capture, it, null) }
+            val pending = PowerObservation(edge, ObservationTime(), sequence)
+            capture.pendingPowerEdge = pending
+            val matchingTelemetry = lastBatteryBroadcast?.takeIf(pending::accepts)
+            if (matchingTelemetry != null) {
+                finishPowerObservation(capture, pending, matchingTelemetry)
+            } else {
+                mainHandler.postDelayed({
+                    if (activeCapture === capture && capture.pendingPowerEdge === pending) {
+                        finishPowerObservation(capture, pending, null)
+                    }
+                }, POWER_EDGE_TELEMETRY_WAIT_MS)
             }
         }
+    }
+
+    private fun finishPowerObservation(capture: Capture, pending: PowerObservation, telemetry: Intent?) {
+        sampler.execute {
+            addRecordItem(capture, pending.time, pending.edge, telemetry)
+        }
+        capture.pendingPowerEdge = null
     }
 
     override fun onCreate() {
@@ -114,9 +163,11 @@ class BackgroundService : AccessibilityService() {
                 addAction(Intent.ACTION_POWER_DISCONNECTED)
             }, ContextCompat.RECEIVER_EXPORTED)
             receiverRegistered = true
+        } else {
+            lastBatteryBroadcast = getBatteryChangedIntent(applicationContext)
         }
         periodic = sampler.scheduleWithFixedDelay({
-            if (activeCapture === capture) {
+            if (activeCapture === capture && capture.pendingPowerEdge == null) {
                 val time = ObservationTime()
                 addRecordItem(capture, time, batteryIntent = getBatteryChangedIntent(applicationContext))
             }
@@ -149,33 +200,38 @@ class BackgroundService : AccessibilityService() {
         if (!isIgnoredPackage(pkgName)) capture.foregroundPackage = pkgName
     }
 
-    private fun addRecordItem(capture: Capture, time: ObservationTime, powerEvent: Int = 0, batteryIntent: Intent?) {
+    private fun addRecordItem(capture: Capture, time: ObservationTime, edge: PowerEdge? = null, batteryIntent: Intent?) {
+        if (activeCapture !== capture) return
         val screenOnBefore = updateScreenState(capture)
-        val batteryStatus = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS,
+        val powerConnected = edge?.connected ?: batteryIntent.powerConnected()
+        val reportedStatus = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS,
             BatteryManager.BATTERY_STATUS_UNKNOWN) ?: BatteryManager.BATTERY_STATUS_UNKNOWN
-        val charging = batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING ||
-            batteryStatus == BatteryManager.BATTERY_STATUS_FULL
+        val reportsCharging = reportedStatus == BatteryManager.BATTERY_STATUS_CHARGING ||
+            reportedStatus == BatteryManager.BATTERY_STATUS_FULL
+        val batteryStatus = if (powerConnected == 0 && reportsCharging) BatteryManager.BATTERY_STATUS_UNKNOWN
+            else reportedStatus
+        val charging = powerConnected != 0 && reportsCharging
         val idle = !screenOnBefore && !charging
-        if (powerEvent == 0 && !screenOnBefore &&
+        if (edge == null && !screenOnBefore &&
             time.elapsedMs - capture.lastScreenChangeMs < SCREEN_STATE_SETTLE_MS
         ) return
         val lastIdleSample = capture.lastIdleSampleMs
-        if (powerEvent == 0 && idle && lastIdleSample != null &&
+        if (edge == null && idle && lastIdleSample != null &&
             time.elapsedMs - lastIdleSample < RECORD_INTERVAL_SCREEN_OFF_MS
         ) return
         val voltage = batteryIntent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
         val millivolts = if (voltage in 1..999) voltage * 1000 else voltage
-        val current = BatteryStatsProvider.getBatteryCurrent(applicationContext)
+        val current = if (batteryIntent == null) 0 else BatteryStatsProvider.getBatteryCurrent(applicationContext)
 
         val keyguardLockedBefore = isKeyguardLocked()
         val foregroundPkgName = if (screenOnBefore && !keyguardLockedBefore) {
-            if (powerEvent == 0) getForegroundAppPackageName(capture) else capture.foregroundPackage ?: "other"
+            if (edge == null) getForegroundAppPackageName(capture) else capture.foregroundPackage ?: "other"
         } else {
             "other"
         }
 
         val screenOnAfter = updateScreenState(capture)
-        if (powerEvent == 0 && screenOnAfter != screenOnBefore) return
+        if (edge == null && screenOnAfter != screenOnBefore) return
         if (!screenOnAfter && !charging) capture.lastIdleSampleMs = time.elapsedMs
 
         val pkgName = when {
@@ -183,19 +239,7 @@ class BackgroundService : AccessibilityService() {
             !keyguardLockedBefore -> foregroundPkgName
             else -> "other"
         }
-        val rawPlugged = batteryIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) ?: -1
-        val observedConnected = when {
-            rawPlugged < 0 -> -1
-            rawPlugged == 0 -> 0
-            else -> 1
-        }
-        val powerConnected = when (powerEvent) {
-            1 -> 1
-            2 -> 0
-            else -> observedConnected
-        }
-        val pluggedType = if (observedConnected == powerConnected) rawPlugged.coerceAtLeast(0) else 0
-        BatteryStatsRecorder.addItem(BatteryStatsItem(
+        submitObservation(capture, BatteryStatsItem(
             timestamp = time.utcSeconds,
             packageName = pkgName,
             batteryStatus = batteryStatus,
@@ -204,12 +248,17 @@ class BackgroundService : AccessibilityService() {
             batteryTemperature = (batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10,
             networkType = activeNetworkType(capture),
             powerConnected = powerConnected,
-            powerEvent = powerEvent,
+            powerEvent = edge?.code ?: 0,
             captureId = capture.id,
-            pluggedType = pluggedType,
+            pluggedType = batteryIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)?.coerceAtLeast(0) ?: 0,
             elapsedRealtimeMs = time.elapsedMs,
             bootCount = capture.bootCount
         ))
+    }
+
+    @Synchronized
+    private fun submitObservation(capture: Capture, item: BatteryStatsItem) {
+        if (activeCapture === capture) BatteryStatsRecorder.addItem(item)
     }
 
     private fun activeNetworkType(capture: Capture): Int {
@@ -337,6 +386,7 @@ class BackgroundService : AccessibilityService() {
         return ignoredPackageRegexes.any { it.containsMatchIn(pkgName) }
     }
 
+    @Synchronized
     private fun stopCapture() {
         activeCapture = null
         periodic?.cancel(false)
@@ -373,3 +423,11 @@ class BackgroundService : AccessibilityService() {
         return keyguardManager.isKeyguardLocked
     }
 }
+
+private fun Intent?.powerConnected(): Int {
+    val plugged = this?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) ?: -1
+    return plugged.coerceIn(-1, 1)
+}
+
+private fun Intent.batterySequence(): Int? =
+    if (hasExtra(BATTERY_SEQUENCE_EXTRA)) getIntExtra(BATTERY_SEQUENCE_EXTRA, 0) else null
