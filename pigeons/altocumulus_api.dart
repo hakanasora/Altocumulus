@@ -46,8 +46,8 @@ class BatteryStatsReportDto {
 
   int duration;
   int percentageDifference;
-  int averagePower;
-  int maxPower;
+  int? averagePower;
+  int? maxPower;
   int averageTemperature;
   int maxTemperature;
   List<ChartPointDto> percentageDataPoints;
@@ -64,7 +64,7 @@ class ScreenPowerStatsDto {
 
   int duration;
   int usedPercentage;
-  int averagePower;
+  int? averagePower;
 }
 
 class AppUsageEntryDto {
@@ -131,8 +131,8 @@ class LiveBatterySnapshotDto {
   bool preciseCurrent;
   bool currentUnitUA;
   int capacity;
-  int current;
-  int power;
+  int? current;
+  int? power;
   int temperature;
   int batteryStatus;
 }
@@ -146,7 +146,7 @@ class ActiveChargingSummaryDto {
 
   int chargedPercentage;
   int duration;
-  int averagePower;
+  int? averagePower;
 }
 
 class HomeSummaryDto {
@@ -404,7 +404,7 @@ class CurrentCalibrationDto {
     required this.currentAdjusted,
   });
 
-  int batteryCurrent;
+  int? batteryCurrent;
   int batteryStatus;
   bool currentReverse;
   bool currentUnitUA;

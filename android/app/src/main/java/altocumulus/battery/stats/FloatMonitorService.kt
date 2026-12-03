@@ -1,5 +1,7 @@
 package altocumulus.battery.stats
 
+import altocumulus.battery.stats.utils.powerMilliwatts
+
 import android.annotation.SuppressLint
 import android.app.Service
 import android.content.Intent
@@ -106,23 +108,24 @@ class FloatMonitorService : Service() {
         val batteryCapacity = BatteryStatsProvider.getBatteryCapacity(applicationContext)
         val batteryTemperature = BatteryStatsProvider.getBatteryTemperature(applicationContext)
         val batteryCurrent = BatteryStatsProvider.getBatteryCurrent(applicationContext)
-        val batteryPower =
-            BatteryStatsProvider.getBatteryVoltage(applicationContext) * batteryCurrent / 1000
+        val batteryPower = powerMilliwatts(
+            BatteryStatsProvider.getBatteryVoltage(applicationContext), batteryCurrent
+        )
         val preciseCurrent = BatteryStatsProvider.isPreciseCurrent()
         val cpuFreqs = CpuStatsProvider.getCpuFreqs()
         val cpuGovernor = CpuStatsProvider.getCpuGovernor()
         val foregroundPkgName = BatteryStatsRecorder.getLatestRecord()?.packageName.orEmpty()
 
-        val batteryPowerText = if (preciseCurrent) {
-            batteryPower.toString() + " mW"
-        } else {
-            String.format("%.2f W", (batteryPower.toFloat() / 1000))
+        val batteryPowerText = when {
+            batteryPower == null -> "—"
+            preciseCurrent -> "$batteryPower mW"
+            else -> String.format("%.2f W", batteryPower / 1000.0)
         }
 
-        val batteryCurrentText = if (preciseCurrent) {
-            batteryCurrent.toString() + " mA"
-        } else {
-            String.format("%.2f A", (batteryCurrent.toFloat() / 1000))
+        val batteryCurrentText = when {
+            batteryCurrent == null -> "—"
+            preciseCurrent -> "$batteryCurrent mA"
+            else -> String.format("%.2f A", batteryCurrent / 1000.0)
         }
 
         var monitorText = ""

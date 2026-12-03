@@ -23,14 +23,16 @@ String formatDuration(int seconds) {
   return '小于1分钟';
 }
 
-String formatPower(int powerMw, {required bool preciseCurrent}) {
+String formatPower(int? powerMw, {required bool preciseCurrent}) {
+  if (powerMw == null) return '—';
   if (preciseCurrent) {
     return '$powerMw mW';
   }
   return '${(powerMw / 1000.0).toStringAsFixed(2)} W';
 }
 
-String formatCurrent(int currentValue, {required bool preciseCurrent}) {
+String formatCurrent(int? currentValue, {required bool preciseCurrent}) {
+  if (currentValue == null) return '—';
   if (preciseCurrent) {
     return '$currentValue mA';
   }
@@ -49,12 +51,15 @@ bool isChargingBatteryStatus(int status) =>
     status == batteryStatusCharging || status == batteryStatusFull;
 
 String appUsagePercentText(
-  int appAveragePower,
+  int? appAveragePower,
   int appDuration,
-  int screenOnAveragePower,
+  int? screenOnAveragePower,
   int screenOnDuration,
   int screenOnUsedPercentage,
 ) {
+  if (appAveragePower == null || screenOnAveragePower == null) {
+    return '暂无有效数据';
+  }
   final denominator = screenOnAveragePower.toDouble() * screenOnDuration;
   if (denominator <= 0) {
     return '暂无有效数据';

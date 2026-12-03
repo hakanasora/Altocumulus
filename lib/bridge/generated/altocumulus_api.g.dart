@@ -211,8 +211,8 @@ class BatteryStatsReportDto {
   BatteryStatsReportDto({
     required this.duration,
     required this.percentageDifference,
-    required this.averagePower,
-    required this.maxPower,
+    this.averagePower,
+    this.maxPower,
     required this.averageTemperature,
     required this.maxTemperature,
     required this.percentageDataPoints,
@@ -224,9 +224,9 @@ class BatteryStatsReportDto {
 
   int percentageDifference;
 
-  int averagePower;
+  int? averagePower;
 
-  int maxPower;
+  int? maxPower;
 
   int averageTemperature;
 
@@ -260,8 +260,8 @@ class BatteryStatsReportDto {
     return BatteryStatsReportDto(
       duration: result[0]! as int,
       percentageDifference: result[1]! as int,
-      averagePower: result[2]! as int,
-      maxPower: result[3]! as int,
+      averagePower: result[2] as int?,
+      maxPower: result[3] as int?,
       averageTemperature: result[4]! as int,
       maxTemperature: result[5]! as int,
       percentageDataPoints: (result[6]! as List<Object?>).cast<ChartPointDto>(),
@@ -296,14 +296,14 @@ class ScreenPowerStatsDto {
   ScreenPowerStatsDto({
     required this.duration,
     required this.usedPercentage,
-    required this.averagePower,
+    this.averagePower,
   });
 
   int duration;
 
   int usedPercentage;
 
-  int averagePower;
+  int? averagePower;
 
   List<Object?> _toList() {
     return <Object?>[
@@ -321,7 +321,7 @@ class ScreenPowerStatsDto {
     return ScreenPowerStatsDto(
       duration: result[0]! as int,
       usedPercentage: result[1]! as int,
-      averagePower: result[2]! as int,
+      averagePower: result[2] as int?,
     );
   }
 
@@ -544,8 +544,8 @@ class LiveBatterySnapshotDto {
     required this.preciseCurrent,
     required this.currentUnitUA,
     required this.capacity,
-    required this.current,
-    required this.power,
+    this.current,
+    this.power,
     required this.temperature,
     required this.batteryStatus,
   });
@@ -560,9 +560,9 @@ class LiveBatterySnapshotDto {
 
   int capacity;
 
-  int current;
+  int? current;
 
-  int power;
+  int? power;
 
   int temperature;
 
@@ -593,8 +593,8 @@ class LiveBatterySnapshotDto {
       preciseCurrent: result[2]! as bool,
       currentUnitUA: result[3]! as bool,
       capacity: result[4]! as int,
-      current: result[5]! as int,
-      power: result[6]! as int,
+      current: result[5] as int?,
+      power: result[6] as int?,
       temperature: result[7]! as int,
       batteryStatus: result[8]! as int,
     );
@@ -626,14 +626,14 @@ class ActiveChargingSummaryDto {
   ActiveChargingSummaryDto({
     required this.chargedPercentage,
     required this.duration,
-    required this.averagePower,
+    this.averagePower,
   });
 
   int chargedPercentage;
 
   int duration;
 
-  int averagePower;
+  int? averagePower;
 
   List<Object?> _toList() {
     return <Object?>[
@@ -651,7 +651,7 @@ class ActiveChargingSummaryDto {
     return ActiveChargingSummaryDto(
       chargedPercentage: result[0]! as int,
       duration: result[1]! as int,
-      averagePower: result[2]! as int,
+      averagePower: result[2] as int?,
     );
   }
 
@@ -1714,7 +1714,7 @@ class AppSettingsDto {
 
 class CurrentCalibrationDto {
   CurrentCalibrationDto({
-    required this.batteryCurrent,
+    this.batteryCurrent,
     required this.batteryStatus,
     required this.currentReverse,
     required this.currentUnitUA,
@@ -1722,7 +1722,7 @@ class CurrentCalibrationDto {
     required this.currentAdjusted,
   });
 
-  int batteryCurrent;
+  int? batteryCurrent;
 
   int batteryStatus;
 
@@ -1751,7 +1751,7 @@ class CurrentCalibrationDto {
   static CurrentCalibrationDto decode(Object result) {
     result as List<Object?>;
     return CurrentCalibrationDto(
-      batteryCurrent: result[0]! as int,
+      batteryCurrent: result[0] as int?,
       batteryStatus: result[1]! as int,
       currentReverse: result[2]! as bool,
       currentUnitUA: result[3]! as bool,

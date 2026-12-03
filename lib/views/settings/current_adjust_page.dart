@@ -217,7 +217,9 @@ class _CalibrationReadout extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
-              '${current.batteryCurrent} $unit',
+              current.batteryCurrent == null
+                  ? '—'
+                  : '${current.batteryCurrent} $unit',
               style: AppTextStyle.title1
                   .of(context, emphasized: true)
                   .copyWith(

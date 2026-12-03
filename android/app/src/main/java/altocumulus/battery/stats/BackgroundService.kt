@@ -28,6 +28,9 @@ import altocumulus.battery.stats.utils.BatteryStatsItem
 import altocumulus.battery.stats.utils.GetTimeStamp
 import altocumulus.battery.stats.utils.HistoryNetwork
 import altocumulus.battery.stats.utils.currentBootCount
+import altocumulus.battery.stats.utils.UNAVAILABLE_POWER_MW
+import altocumulus.battery.stats.utils.powerMilliwatts
+import altocumulus.battery.stats.utils.voltageMillivolts
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -220,8 +223,7 @@ class BackgroundService : AccessibilityService() {
             time.elapsedMs - lastIdleSample < RECORD_INTERVAL_SCREEN_OFF_MS
         ) return
         val voltage = batteryIntent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
-        val millivolts = if (voltage in 1..999) voltage * 1000 else voltage
-        val current = if (batteryIntent == null) 0 else BatteryStatsProvider.getBatteryCurrent(applicationContext)
+        val current = batteryIntent?.let { BatteryStatsProvider.getBatteryCurrent(applicationContext) }
 
         val keyguardLockedBefore = isKeyguardLocked()
         val foregroundPkgName = if (screenOnBefore && !keyguardLockedBefore) {
@@ -244,7 +246,7 @@ class BackgroundService : AccessibilityService() {
             packageName = pkgName,
             batteryStatus = batteryStatus,
             batteryPercentage = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1,
-            batteryPower = millivolts * current / 1000,
+            batteryPower = powerMilliwatts(voltageMillivolts(voltage), current) ?: UNAVAILABLE_POWER_MW,
             batteryTemperature = (batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10,
             networkType = activeNetworkType(capture),
             powerConnected = powerConnected,

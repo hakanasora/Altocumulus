@@ -7,6 +7,33 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BatteryStatsRecordAnalysisTest {
+    @Test fun unavailablePowerDoesNotMakeUpAnAverageOrEraseLevelChanges() {
+        val now = GetTimeStamp()
+        val rows = (0..10).map { index ->
+            BatteryStatsItem(
+                timestamp = now - 100 + index * 10,
+                batteryStatus = BatteryManager.BATTERY_STATUS_CHARGING,
+                batteryPercentage = 40 + index,
+                batteryPower = UNAVAILABLE_POWER_MW,
+                powerConnected = 1
+            )
+        }
+        val analysis = BatteryStatsRecordAnalysis(rows)
+        val report = analysis.analyzeCharging().chargingStats
+        assertEquals(100L, report.duration)
+        assertEquals(10, report.percentageDifference)
+        assertNull(report.averagePower)
+        assertNull(report.maxPower)
+        assertEquals(emptyList<Pair<Float, Float>>(), report.powerDataPoints)
+        assertNull(analysis.analyzeActiveCharging(now)!!.averagePower)
+
+        val partial = BatteryStatsRecordAnalysis(rows.mapIndexed { index, row ->
+            if (index < 2) row.copy(batteryPower = 2000) else row
+        }).analyzeCharging().chargingStats
+        assertEquals(2000, partial.averagePower)
+        assertEquals(2000, partial.maxPower)
+    }
+
     @Test fun overviewAndChargingAnalysisUseTheSameTimeWeightedAverage() {
         val now = GetTimeStamp()
         val rows = (0..10).map { i ->

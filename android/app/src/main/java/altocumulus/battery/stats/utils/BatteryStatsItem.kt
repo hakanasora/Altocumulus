@@ -1,5 +1,8 @@
 package altocumulus.battery.stats.utils
 
+// Existing SQLite files store batteryPower in a NOT NULL integer column.
+internal const val UNAVAILABLE_POWER_MW = Int.MIN_VALUE
+
 data class BatteryStatsItem(
     var timestamp: Long = 0,
     var packageName: String = "",
@@ -16,6 +19,8 @@ data class BatteryStatsItem(
     val elapsedRealtimeMs: Long? = null,
     val bootCount: Int? = null
 ) {
+    internal val measuredPower: Int? get() = batteryPower.takeUnless { it == UNAVAILABLE_POWER_MW }
+
     fun millisSince(previous: BatteryStatsItem): Long =
         sampleIntervalMs(previous.timestamp, previous.captureId, previous.elapsedRealtimeMs,
             timestamp, captureId, elapsedRealtimeMs)

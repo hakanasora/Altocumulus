@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
@@ -492,9 +491,7 @@ class _BatterySessionCard extends StatelessWidget {
                       _TelemetryCell(
                         label: '平均充入功率',
                         value: formatPower(
-                          active.averagePower > 0
-                              ? active.averagePower
-                              : math.max(0, snapshot.power),
+                          active.averagePower,
                           preciseCurrent: snapshot.preciseCurrent,
                         ),
                       ),

@@ -712,9 +712,11 @@ internal fun historyFormatter(wallClockEncoding: Boolean, zone: TimeZone, patter
     }
 
 internal fun appUsedPercentage(report: BatteryStatsReport, screen: ScreenPowerStats): Double? {
-    val denominator = screen.averagePower.toDouble() * screen.duration
+    val appPower = report.averagePower ?: return null
+    val screenPower = screen.averagePower ?: return null
+    val denominator = screenPower.toDouble() * screen.duration
     if (denominator <= 0) return null
-    return report.averagePower.toDouble() * report.duration / denominator * screen.usedPercentage
+    return appPower.toDouble() * report.duration / denominator * screen.usedPercentage
 }
 
 internal fun historyRange(start: Long, end: Long, label: (Long, String) -> String): String {

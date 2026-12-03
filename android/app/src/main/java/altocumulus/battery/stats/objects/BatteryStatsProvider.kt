@@ -9,6 +9,8 @@ import android.os.BatteryManager
 import androidx.core.content.edit
 import altocumulus.battery.stats.utils.HistoryFilterSpec
 import altocumulus.battery.stats.utils.HistoryFilterTier
+import altocumulus.battery.stats.utils.calibratedCurrent
+import altocumulus.battery.stats.utils.voltageMillivolts
 
 object BatteryStatsProvider {
     private var sharedPreferences: SharedPreferences? = null
@@ -55,11 +57,7 @@ object BatteryStatsProvider {
             intentFilter.priority = IntentFilter.SYSTEM_HIGH_PRIORITY
             val intent = context.registerReceiver(null, intentFilter)
             if (intent != null) {
-                val batteryVolt = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0)
-                if (batteryVolt < 1000) {
-                    return batteryVolt * 1000
-                }
-                return batteryVolt
+                return voltageMillivolts(intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0))
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -98,25 +96,19 @@ object BatteryStatsProvider {
         return 0
     }
 
-    fun getBatteryCurrent(context: Context, convertFromMicroamps: Boolean = isCurrentUnitUA()): Int {
+    fun getBatteryCurrent(context: Context, convertFromMicroamps: Boolean = isCurrentUnitUA()): Int? {
         try {
             val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-            var batteryCurrent =
-                batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
-            if (isDualBattery()) {
-                batteryCurrent *= 2
-            }
-            if (convertFromMicroamps) {
-                batteryCurrent /= 1000
-            }
-            if (isCurrentReverse()) {
-                batteryCurrent = -batteryCurrent
-            }
-            return batteryCurrent
+            return calibratedCurrent(
+                batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW),
+                isDualBattery(),
+                convertFromMicroamps,
+                isCurrentReverse()
+            )
         } catch (e: Exception) {
             e.printStackTrace()
         }
-        return 0
+        return null
     }
 
     fun getBatteryHealth(context: Context): Int {

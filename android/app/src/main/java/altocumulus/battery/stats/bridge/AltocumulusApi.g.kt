@@ -360,8 +360,8 @@ data class ChartPointDto (
 data class BatteryStatsReportDto (
   val duration: Long,
   val percentageDifference: Long,
-  val averagePower: Long,
-  val maxPower: Long,
+  val averagePower: Long? = null,
+  val maxPower: Long? = null,
   val averageTemperature: Long,
   val maxTemperature: Long,
   val percentageDataPoints: List<ChartPointDto>,
@@ -373,8 +373,8 @@ data class BatteryStatsReportDto (
     fun fromList(pigeonVar_list: List<Any?>): BatteryStatsReportDto {
       val duration = pigeonVar_list[0] as Long
       val percentageDifference = pigeonVar_list[1] as Long
-      val averagePower = pigeonVar_list[2] as Long
-      val maxPower = pigeonVar_list[3] as Long
+      val averagePower = pigeonVar_list[2] as Long?
+      val maxPower = pigeonVar_list[3] as Long?
       val averageTemperature = pigeonVar_list[4] as Long
       val maxTemperature = pigeonVar_list[5] as Long
       val percentageDataPoints = pigeonVar_list[6] as List<ChartPointDto>
@@ -429,14 +429,14 @@ data class BatteryStatsReportDto (
 data class ScreenPowerStatsDto (
   val duration: Long,
   val usedPercentage: Long,
-  val averagePower: Long
+  val averagePower: Long? = null
 )
  {
   companion object {
     fun fromList(pigeonVar_list: List<Any?>): ScreenPowerStatsDto {
       val duration = pigeonVar_list[0] as Long
       val usedPercentage = pigeonVar_list[1] as Long
-      val averagePower = pigeonVar_list[2] as Long
+      val averagePower = pigeonVar_list[2] as Long?
       return ScreenPowerStatsDto(duration, usedPercentage, averagePower)
     }
   }
@@ -632,8 +632,8 @@ data class LiveBatterySnapshotDto (
   val preciseCurrent: Boolean,
   val currentUnitUA: Boolean,
   val capacity: Long,
-  val current: Long,
-  val power: Long,
+  val current: Long? = null,
+  val power: Long? = null,
   val temperature: Long,
   val batteryStatus: Long
 )
@@ -645,8 +645,8 @@ data class LiveBatterySnapshotDto (
       val preciseCurrent = pigeonVar_list[2] as Boolean
       val currentUnitUA = pigeonVar_list[3] as Boolean
       val capacity = pigeonVar_list[4] as Long
-      val current = pigeonVar_list[5] as Long
-      val power = pigeonVar_list[6] as Long
+      val current = pigeonVar_list[5] as Long?
+      val power = pigeonVar_list[6] as Long?
       val temperature = pigeonVar_list[7] as Long
       val batteryStatus = pigeonVar_list[8] as Long
       return LiveBatterySnapshotDto(serviceCreated, currentAdjusted, preciseCurrent, currentUnitUA, capacity, current, power, temperature, batteryStatus)
@@ -698,14 +698,14 @@ data class LiveBatterySnapshotDto (
 data class ActiveChargingSummaryDto (
   val chargedPercentage: Long,
   val duration: Long,
-  val averagePower: Long
+  val averagePower: Long? = null
 )
  {
   companion object {
     fun fromList(pigeonVar_list: List<Any?>): ActiveChargingSummaryDto {
       val chargedPercentage = pigeonVar_list[0] as Long
       val duration = pigeonVar_list[1] as Long
-      val averagePower = pigeonVar_list[2] as Long
+      val averagePower = pigeonVar_list[2] as Long?
       return ActiveChargingSummaryDto(chargedPercentage, duration, averagePower)
     }
   }
@@ -1584,7 +1584,7 @@ data class AppSettingsDto (
 
 /** Generated class from Pigeon that represents data sent in messages. */
 data class CurrentCalibrationDto (
-  val batteryCurrent: Long,
+  val batteryCurrent: Long? = null,
   val batteryStatus: Long,
   val currentReverse: Boolean,
   val currentUnitUA: Boolean,
@@ -1594,7 +1594,7 @@ data class CurrentCalibrationDto (
  {
   companion object {
     fun fromList(pigeonVar_list: List<Any?>): CurrentCalibrationDto {
-      val batteryCurrent = pigeonVar_list[0] as Long
+      val batteryCurrent = pigeonVar_list[0] as Long?
       val batteryStatus = pigeonVar_list[1] as Long
       val currentReverse = pigeonVar_list[2] as Boolean
       val currentUnitUA = pigeonVar_list[3] as Boolean

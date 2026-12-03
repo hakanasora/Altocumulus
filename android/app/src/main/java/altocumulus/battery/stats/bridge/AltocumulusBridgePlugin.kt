@@ -96,7 +96,7 @@ internal class AltocumulusBridgePlugin(
                     ActiveChargingSummaryDto(
                         chargedPercentage = it.chargedPercentage.toLong(),
                         duration = it.duration,
-                        averagePower = it.averagePower.toLong()
+                        averagePower = it.averagePower?.toLong()
                     )
                 }
             } else null
@@ -476,7 +476,7 @@ internal class AltocumulusBridgePlugin(
     }
 
     override fun autoAdjustCurrent(): CurrentCalibrationDto {
-        val current = BatteryStatsProvider.getBatteryCurrent(appContext, BatteryStatsProvider.isCurrentUnitUA())
+        val current = BatteryStatsProvider.getBatteryCurrent(appContext) ?: return readCalibrationDto()
         val status = BatteryStatsProvider.getBatteryStatus(appContext)
         if ((status != BatteryManager.BATTERY_STATUS_CHARGING && current > 0) ||
             (status == BatteryManager.BATTERY_STATUS_CHARGING && current < 0)
@@ -582,8 +582,8 @@ internal class AltocumulusBridgePlugin(
             preciseCurrent = BatteryStatsProvider.isPreciseCurrent(),
             currentUnitUA = BatteryStatsProvider.isCurrentUnitUA(),
             capacity = BatteryStatsProvider.getBatteryCapacity(appContext).toLong(),
-            current = current.toLong(),
-            power = (BatteryStatsProvider.getBatteryVoltage(appContext) * current / 1000).toLong(),
+            current = current?.toLong(),
+            power = powerMilliwatts(BatteryStatsProvider.getBatteryVoltage(appContext), current)?.toLong(),
             temperature = BatteryStatsProvider.getBatteryTemperature(appContext).toLong(),
             batteryStatus = BatteryStatsProvider.getBatteryStatus(appContext).toLong()
         )
@@ -592,7 +592,7 @@ internal class AltocumulusBridgePlugin(
     private fun readCalibrationDto(): CurrentCalibrationDto {
         val convertFromMicroamps = BatteryStatsProvider.isCurrentUnitUA()
         return CurrentCalibrationDto(
-            batteryCurrent = BatteryStatsProvider.getBatteryCurrent(appContext, convertFromMicroamps).toLong(),
+            batteryCurrent = BatteryStatsProvider.getBatteryCurrent(appContext, convertFromMicroamps)?.toLong(),
             batteryStatus = BatteryStatsProvider.getBatteryStatus(appContext).toLong(),
             currentReverse = BatteryStatsProvider.isCurrentReverse(),
             currentUnitUA = convertFromMicroamps,
@@ -604,7 +604,7 @@ internal class AltocumulusBridgePlugin(
     private suspend fun toPowerConsumptionDto(report: PowerConsumptionReport): PowerConsumptionAnalysisDto {
         val sorted = report.appStats.entries
             .filter { it.key != "standby" }
-            .sortedByDescending { it.value.averagePower.toLong() * it.value.duration }
+            .sortedByDescending { (it.value.averagePower?.toLong() ?: 0L) * it.value.duration }
         val entries = sorted.map { entry ->
             scope.async {
                 val meta = iconCache.resolveAppMeta(entry.key)
@@ -620,12 +620,12 @@ internal class AltocumulusBridgePlugin(
             screenOn = ScreenPowerStatsDto(
                 duration = report.screenOn.duration,
                 usedPercentage = report.screenOn.usedPercentage.toLong(),
-                averagePower = report.screenOn.averagePower.toLong()
+                averagePower = report.screenOn.averagePower?.toLong()
             ),
             screenOff = ScreenPowerStatsDto(
                 duration = report.screenOff.duration,
                 usedPercentage = report.screenOff.usedPercentage.toLong(),
-                averagePower = report.screenOff.averagePower.toLong()
+                averagePower = report.screenOff.averagePower?.toLong()
             ),
             appEntries = entries
         )
@@ -660,8 +660,8 @@ internal class AltocumulusBridgePlugin(
         BatteryStatsReportDto(
             duration = report.duration,
             percentageDifference = report.percentageDifference.toLong(),
-            averagePower = report.averagePower.toLong(),
-            maxPower = report.maxPower.toLong(),
+            averagePower = report.averagePower?.toLong(),
+            maxPower = report.maxPower?.toLong(),
             averageTemperature = report.averageTemperature.toLong(),
             maxTemperature = report.maxTemperature.toLong(),
             percentageDataPoints = toChartPoints(report.percentageDataPoints),
