@@ -1,6 +1,5 @@
 package altocumulus.battery.stats
 
-import altocumulus.battery.stats.utils.powerMilliwatts
 
 import android.annotation.SuppressLint
 import android.app.Service
@@ -105,12 +104,9 @@ class FloatMonitorService : Service() {
 
     @SuppressLint("DefaultLocale")
     private fun updateMonitorText() {
-        val batteryCapacity = BatteryStatsProvider.getBatteryCapacity(applicationContext)
-        val batteryTemperature = BatteryStatsProvider.getBatteryTemperature(applicationContext)
-        val batteryCurrent = BatteryStatsProvider.getBatteryCurrent(applicationContext)
-        val batteryPower = powerMilliwatts(
-            BatteryStatsProvider.getBatteryVoltage(applicationContext), batteryCurrent
-        )
+        val battery = BatteryStatsProvider.readBattery(applicationContext)
+        val batteryCurrent = battery.current
+        val batteryPower = battery.power
         val preciseCurrent = BatteryStatsProvider.isPreciseCurrent()
         val cpuFreqs = CpuStatsProvider.getCpuFreqs()
         val cpuGovernor = CpuStatsProvider.getCpuGovernor()
@@ -130,7 +126,7 @@ class FloatMonitorService : Service() {
 
         var monitorText = ""
         monitorText += "#App ${formatPackageName(foregroundPkgName)} \n"
-        monitorText += "#Battery ${batteryCapacity} % ${batteryTemperature} °C \n"
+        monitorText += "#Battery ${battery.level} % ${battery.temperature} °C \n"
         monitorText += "#Power ${batteryPowerText} \n"
         monitorText += "#Current ${batteryCurrentText} \n"
         for (cpuCore in 0 until cpuFreqs.size) {

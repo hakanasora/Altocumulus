@@ -6,6 +6,7 @@ import 'package:altocumulus/bridge/altocumulus_repository.dart';
 
 class FakeAltocumulusRepository extends AltocumulusRepository {
   int liveCalls = 0;
+  int summaryCalls = 0;
   int currentMw = 3200;
   bool exitCalled = false;
 
@@ -15,6 +16,10 @@ class FakeAltocumulusRepository extends AltocumulusRepository {
   @override
   Future<LiveBatterySnapshotDto> getLiveBatterySnapshot() async {
     liveCalls++;
+    return _snapshot();
+  }
+
+  LiveBatterySnapshotDto _snapshot() {
     return LiveBatterySnapshotDto(
       serviceCreated: true,
       currentAdjusted: true,
@@ -29,13 +34,10 @@ class FakeAltocumulusRepository extends AltocumulusRepository {
   }
 
   @override
-  Future<HomeSummaryDto> getHomeSummary({
-    required bool includeUsageReport,
-    required bool includeChargingSummary,
-    required bool include24hChartOnly,
-  }) async {
+  Future<HomeSummaryDto> getHomeSummary() async {
+    summaryCalls++;
     return HomeSummaryDto(
-      snapshot: await getLiveBatterySnapshot(),
+      snapshot: _snapshot(),
       usedPercentage: 16,
       screenOnDuration: 7500,
       remainingUsageTime: 21600,
@@ -158,6 +160,8 @@ void main() {
 
       expect(find.text('84%'), findsOneWidget);
       expect(find.text('耗电分析'), findsOneWidget);
+      expect(repo.summaryCalls, 1);
+      expect(repo.liveCalls, 0);
 
       // Pump 1s while Overview tab is active -> live poll increments and updates without backdrop snapshot rebuilds.
       LiquidGlassHost.debugCaptures = 0;
@@ -168,6 +172,16 @@ void main() {
       await tester.pump();
       expect(repo.liveCalls, greaterThan(callsBefore));
       expect(LiquidGlassHost.debugLastCapture?.snapshots ?? 0, 0);
+
+      for (var tick = 0; tick < 13; tick++) {
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+      }
+      final callsBeforeSummary = repo.liveCalls;
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(repo.summaryCalls, 2);
+      expect(repo.liveCalls, callsBeforeSummary);
 
       // Verify idle frame produces zero LiquidGlassHost captures.
       LiquidGlassHost.debugCaptures = 0;

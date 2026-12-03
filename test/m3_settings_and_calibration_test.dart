@@ -35,11 +35,7 @@ class _M3FakeRepository extends AltocumulusRepository {
       );
 
   @override
-  Future<HomeSummaryDto> getHomeSummary({
-    required bool includeUsageReport,
-    required bool includeChargingSummary,
-    required bool include24hChartOnly,
-  }) async => HomeSummaryDto(
+  Future<HomeSummaryDto> getHomeSummary() async => HomeSummaryDto(
     snapshot: await getLiveBatterySnapshot(),
     usedPercentage: 18,
     screenOnDuration: 3600,

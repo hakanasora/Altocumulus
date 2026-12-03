@@ -9,11 +9,7 @@ abstract class AltocumulusRepository {
 
   Future<LiveBatterySnapshotDto> getLiveBatterySnapshot();
 
-  Future<HomeSummaryDto> getHomeSummary({
-    required bool includeUsageReport,
-    required bool includeChargingSummary,
-    required bool include24hChartOnly,
-  });
+  Future<HomeSummaryDto> getHomeSummary();
 
   Future<PowerConsumptionAnalysisDto> getPowerConsumptionAnalysis();
 
@@ -100,15 +96,7 @@ class PigeonAltocumulusRepository extends AltocumulusRepository
       _hostApi.getLiveBatterySnapshot();
 
   @override
-  Future<HomeSummaryDto> getHomeSummary({
-    required bool includeUsageReport,
-    required bool includeChargingSummary,
-    required bool include24hChartOnly,
-  }) => _hostApi.getHomeSummary(
-    includeUsageReport: includeUsageReport,
-    includeChargingSummary: includeChargingSummary,
-    include24hChartOnly: include24hChartOnly,
-  );
+  Future<HomeSummaryDto> getHomeSummary() => _hostApi.getHomeSummary();
 
   @override
   Future<PowerConsumptionAnalysisDto> getPowerConsumptionAnalysis() =>

@@ -104,11 +104,7 @@ class _M2FakeRepository extends AltocumulusRepository {
       );
 
   @override
-  Future<HomeSummaryDto> getHomeSummary({
-    required bool includeUsageReport,
-    required bool includeChargingSummary,
-    required bool include24hChartOnly,
-  }) async => HomeSummaryDto(
+  Future<HomeSummaryDto> getHomeSummary() async => HomeSummaryDto(
     snapshot: await getLiveBatterySnapshot(),
     usedPercentage: 22,
     screenOnDuration: 5400,

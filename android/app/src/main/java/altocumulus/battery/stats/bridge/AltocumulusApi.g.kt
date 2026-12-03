@@ -1943,7 +1943,7 @@ private open class AltocumulusApiPigeonCodec : StandardMessageCodec() {
 /** Generated interface from Pigeon that represents a handler of messages from Flutter. */
 interface AltocumulusHostApi {
   fun getLiveBatterySnapshot(callback: (Result<LiveBatterySnapshotDto>) -> Unit)
-  fun getHomeSummary(includeUsageReport: Boolean, includeChargingSummary: Boolean, include24hChartOnly: Boolean, callback: (Result<HomeSummaryDto>) -> Unit)
+  fun getHomeSummary(callback: (Result<HomeSummaryDto>) -> Unit)
   fun getPowerConsumptionAnalysis(callback: (Result<PowerConsumptionAnalysisDto>) -> Unit)
   fun getChargingAnalysis(callback: (Result<ChargingAnalysisDto>) -> Unit)
   fun getHistoryPage(offset: Long, limit: Long, forceRefresh: Boolean, callback: (Result<HistoryPageResultDto>) -> Unit)
@@ -1997,12 +1997,8 @@ interface AltocumulusHostApi {
       run {
         val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.altocumulus.AltocumulusHostApi.getHomeSummary$separatedMessageChannelSuffix", codec)
         if (api != null) {
-          channel.setMessageHandler { message, reply ->
-            val args = message as List<Any?>
-            val includeUsageReportArg = args[0] as Boolean
-            val includeChargingSummaryArg = args[1] as Boolean
-            val include24hChartOnlyArg = args[2] as Boolean
-            api.getHomeSummary(includeUsageReportArg, includeChargingSummaryArg, include24hChartOnlyArg) { result: Result<HomeSummaryDto> ->
+          channel.setMessageHandler { _, reply ->
+            api.getHomeSummary{ result: Result<HomeSummaryDto> ->
               val error = result.exceptionOrNull()
               if (error != null) {
                 reply.reply(AltocumulusApiPigeonUtils.wrapError(error))

@@ -74,24 +74,17 @@ internal class AltocumulusBridgePlugin(
         }
     }
 
-    override fun getHomeSummary(
-        includeUsageReport: Boolean,
-        includeChargingSummary: Boolean,
-        include24hChartOnly: Boolean,
-        callback: (Result<HomeSummaryDto>) -> Unit
-    ) {
+    override fun getHomeSummary(callback: (Result<HomeSummaryDto>) -> Unit) {
         launchCallback(callback) {
             val snapshot = readLiveSnapshot()
             val isChargingStatus = snapshot.batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING.toLong() ||
                 snapshot.batteryStatus == BatteryManager.BATTERY_STATUS_FULL.toLong()
-            val chartPoints = if (include24hChartOnly || isChargingStatus || includeUsageReport) {
-                val rows = BatteryStatsRecorder.getRecentRecords(HOME_CHART_WINDOW_SECONDS)
-                toChartPoints(BatteryStatsRecordAnalysis(rows).calculateUsagePercentageDataPoints())
-            } else emptyList()
-            val usage = if (includeUsageReport) {
+            val rows = BatteryStatsRecorder.getRecentRecords(HOME_CHART_WINDOW_SECONDS)
+            val chartPoints = toChartPoints(BatteryStatsRecordAnalysis(rows).calculateUsagePercentageDataPoints())
+            val usage = if (!isChargingStatus) {
                 BatteryStatsRecordAnalysis(BatteryStatsRecorder.getLatestDischargingSessionRecords()).analyzeUsage()
             } else null
-            val activeCharging = if (includeChargingSummary) {
+            val activeCharging = if (isChargingStatus) {
                 BatteryStatsRecordAnalysis(BatteryStatsRecorder.getActiveChargingRecords()).analyzeActiveCharging()?.let {
                     ActiveChargingSummaryDto(
                         chargedPercentage = it.chargedPercentage.toLong(),
@@ -105,7 +98,7 @@ internal class AltocumulusBridgePlugin(
                 snapshot = snapshot,
                 usedPercentage = usage?.usedPercentage?.toLong() ?: 0L,
                 screenOnDuration = usage?.screenOnDuration ?: 0L,
-                remainingUsageTime = if (isChargingStatus) 0L else usage?.remainingUsageTime ?: 0L,
+                remainingUsageTime = usage?.remainingUsageTime ?: 0L,
                 percentageDataPoints = chartPoints,
                 activeCharging = activeCharging
             )
@@ -575,17 +568,17 @@ internal class AltocumulusBridgePlugin(
     }
 
     private fun readLiveSnapshot(): LiveBatterySnapshotDto {
-        val current = BatteryStatsProvider.getBatteryCurrent(appContext)
+        val battery = BatteryStatsProvider.readBattery(appContext)
         return LiveBatterySnapshotDto(
             serviceCreated = BackgroundService.isServiceCreated(),
             currentAdjusted = BatteryStatsProvider.isCurrentAdjusted(),
             preciseCurrent = BatteryStatsProvider.isPreciseCurrent(),
             currentUnitUA = BatteryStatsProvider.isCurrentUnitUA(),
-            capacity = BatteryStatsProvider.getBatteryCapacity(appContext).toLong(),
-            current = current?.toLong(),
-            power = powerMilliwatts(BatteryStatsProvider.getBatteryVoltage(appContext), current)?.toLong(),
-            temperature = BatteryStatsProvider.getBatteryTemperature(appContext).toLong(),
-            batteryStatus = BatteryStatsProvider.getBatteryStatus(appContext).toLong()
+            capacity = battery.level.toLong(),
+            current = battery.current?.toLong(),
+            power = battery.power?.toLong(),
+            temperature = battery.temperature.toLong(),
+            batteryStatus = battery.status.toLong()
         )
     }
 

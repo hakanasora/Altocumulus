@@ -10,7 +10,16 @@ import androidx.core.content.edit
 import altocumulus.battery.stats.utils.HistoryFilterSpec
 import altocumulus.battery.stats.utils.HistoryFilterTier
 import altocumulus.battery.stats.utils.calibratedCurrent
+import altocumulus.battery.stats.utils.powerMilliwatts
 import altocumulus.battery.stats.utils.voltageMillivolts
+
+internal data class BatteryReading(
+    val level: Int,
+    val status: Int,
+    val temperature: Int,
+    val current: Int?,
+    val power: Int?
+)
 
 object BatteryStatsProvider {
     private var sharedPreferences: SharedPreferences? = null
@@ -37,63 +46,30 @@ object BatteryStatsProvider {
         return 0
     }
 
-    fun getBatteryTemperature(context: Context): Int {
-        try {
-            val intentFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-            intentFilter.priority = IntentFilter.SYSTEM_HIGH_PRIORITY
-            val intent = context.registerReceiver(null, intentFilter)
-            if (intent != null) {
-                return (intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10)
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-        return 0
+    internal fun readBattery(context: Context): BatteryReading {
+        val intent = getBatteryChangedIntent(context)
+        val current = getBatteryCurrent(context)
+        val voltage = intent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
+        return BatteryReading(
+            level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0,
+            status = intent.batteryStatus(),
+            temperature = (intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10,
+            current = current,
+            power = powerMilliwatts(voltageMillivolts(voltage), current)
+        )
     }
 
-    fun getBatteryVoltage(context: Context): Int {
-        try {
-            val intentFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-            intentFilter.priority = IntentFilter.SYSTEM_HIGH_PRIORITY
-            val intent = context.registerReceiver(null, intentFilter)
-            if (intent != null) {
-                return voltageMillivolts(intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0))
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-        return 0
-    }
+    internal fun getBatteryStatus(context: Context): Int = getBatteryChangedIntent(context).batteryStatus()
 
-    fun getBatteryStatus(context: Context): Int {
-        try {
-            val intentFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-            intentFilter.priority = IntentFilter.SYSTEM_HIGH_PRIORITY
-            val intent = context.registerReceiver(null, intentFilter)
-            if (intent != null) {
-                return intent.getIntExtra(
-                    BatteryManager.EXTRA_STATUS,
-                    BatteryManager.BATTERY_STATUS_UNKNOWN
-                )
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-        return BatteryManager.BATTERY_STATUS_UNKNOWN
-    }
+    private fun Intent?.batteryStatus(): Int =
+        this?.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN)
+            ?: BatteryManager.BATTERY_STATUS_UNKNOWN
 
-    fun getBatteryCapacity(context: Context): Int {
-        try {
-            val intentFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-            intentFilter.priority = IntentFilter.SYSTEM_HIGH_PRIORITY
-            val intent = context.registerReceiver(null, intentFilter)
-            if (intent != null) {
-                return intent.getIntExtra(BatteryManager.EXTRA_LEVEL, 0)
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-        return 0
+    internal fun getBatteryChangedIntent(context: Context): Intent? = try {
+        context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    } catch (e: Exception) {
+        e.printStackTrace()
+        null
     }
 
     fun getBatteryCurrent(context: Context, convertFromMicroamps: Boolean = isCurrentUnitUA()): Int? {
@@ -113,9 +89,7 @@ object BatteryStatsProvider {
 
     fun getBatteryHealth(context: Context): Int {
         try {
-            val intentFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-            intentFilter.priority = IntentFilter.SYSTEM_HIGH_PRIORITY
-            val intent = context.registerReceiver(null, intentFilter)
+            val intent = getBatteryChangedIntent(context)
             val batteryHealth = intent?.getIntExtra(
                 BatteryManager.EXTRA_HEALTH,
                 BatteryManager.BATTERY_HEALTH_UNKNOWN
@@ -131,9 +105,7 @@ object BatteryStatsProvider {
 
     fun getBatteryTechnology(context: Context): String {
         try {
-            val intentFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-            intentFilter.priority = IntentFilter.SYSTEM_HIGH_PRIORITY
-            val intent = context.registerReceiver(null, intentFilter)
+            val intent = getBatteryChangedIntent(context)
             val batteryTechnology = intent?.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY)
             if (batteryTechnology != null) {
                 return batteryTechnology
@@ -147,9 +119,7 @@ object BatteryStatsProvider {
     @SuppressLint("InlinedApi")
     fun getBatteryCycleCount(context: Context): Int {
         try {
-            val intentFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-            intentFilter.priority = IntentFilter.SYSTEM_HIGH_PRIORITY
-            val intent = context.registerReceiver(null, intentFilter)
+            val intent = getBatteryChangedIntent(context)
             if (intent != null) {
                 return intent.getIntExtra(BatteryManager.EXTRA_CYCLE_COUNT, 0)
             }

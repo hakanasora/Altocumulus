@@ -167,12 +167,12 @@ class BackgroundService : AccessibilityService() {
             }, ContextCompat.RECEIVER_EXPORTED)
             receiverRegistered = true
         } else {
-            lastBatteryBroadcast = getBatteryChangedIntent(applicationContext)
+            lastBatteryBroadcast = BatteryStatsProvider.getBatteryChangedIntent(applicationContext)
         }
         periodic = sampler.scheduleWithFixedDelay({
             if (activeCapture === capture && capture.pendingPowerEdge == null) {
                 val time = ObservationTime()
-                addRecordItem(capture, time, batteryIntent = getBatteryChangedIntent(applicationContext))
+                addRecordItem(capture, time, batteryIntent = BatteryStatsProvider.getBatteryChangedIntent(applicationContext))
             }
         }, 0L, RECORD_INTERVAL_SCREEN_ON_MS, TimeUnit.MILLISECONDS)
     }
@@ -292,15 +292,6 @@ class BackgroundService : AccessibilityService() {
         } catch (_: Exception) {
             capture.lastOnlineNetwork = null
             HistoryNetwork.OFFLINE.code
-        }
-    }
-
-    private fun getBatteryChangedIntent(context: Context): Intent? {
-        return try {
-            context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        } catch (e: Exception) {
-            e.printStackTrace()
-            null
         }
     }
 

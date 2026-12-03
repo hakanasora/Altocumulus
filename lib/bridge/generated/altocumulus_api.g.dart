@@ -2007,14 +2007,14 @@ class AltocumulusHostApi {
     return pigeonVar_replyValue! as LiveBatterySnapshotDto;
   }
 
-  Future<HomeSummaryDto> getHomeSummary({required bool includeUsageReport, required bool includeChargingSummary, required bool include24hChartOnly, }) async {
+  Future<HomeSummaryDto> getHomeSummary() async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.altocumulus.AltocumulusHostApi.getHomeSummary$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[includeUsageReport, includeChargingSummary, include24hChartOnly]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
         pigeonVar_replyList,

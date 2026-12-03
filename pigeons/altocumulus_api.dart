@@ -418,11 +418,7 @@ abstract class AltocumulusHostApi {
   LiveBatterySnapshotDto getLiveBatterySnapshot();
 
   @asyncCallback
-  HomeSummaryDto getHomeSummary({
-    required bool includeUsageReport,
-    required bool includeChargingSummary,
-    required bool include24hChartOnly,
-  });
+  HomeSummaryDto getHomeSummary();
 
   @asyncCallback
   PowerConsumptionAnalysisDto getPowerConsumptionAnalysis();

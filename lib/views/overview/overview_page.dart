@@ -47,6 +47,8 @@ class _OverviewPageState extends State<OverviewPage>
   HomeSummaryDto? _summary;
   String? _errorMessage;
   int _summaryCountdown = 0;
+  bool _readingSummary = false;
+  bool _readingLive = false;
 
   @override
   Duration get pollInterval => const Duration(seconds: 1);
@@ -67,11 +69,13 @@ class _OverviewPageState extends State<OverviewPage>
 
   @override
   void onPollTick() {
-    unawaited(_pollLiveSnapshot());
+    if (_readingSummary || _readingLive) return;
     _summaryCountdown++;
     if (_summaryCountdown >= 15) {
       _summaryCountdown = 0;
       unawaited(_loadSummary(showSpinner: false));
+    } else {
+      unawaited(_pollLiveSnapshot());
     }
   }
 
@@ -84,6 +88,7 @@ class _OverviewPageState extends State<OverviewPage>
   }
 
   Future<void> _pollLiveSnapshot() async {
+    _readingLive = true;
     try {
       final snapshot = await widget.repository.getLiveBatterySnapshot();
       if (!mounted) {
@@ -105,22 +110,19 @@ class _OverviewPageState extends State<OverviewPage>
       });
     } catch (_) {
       // Keep last known reading on transient poll errors.
+    } finally {
+      _readingLive = false;
     }
   }
 
   Future<void> _loadSummary({required bool showSpinner}) async {
+    if (_readingSummary) return;
+    _readingSummary = true;
     if (showSpinner && mounted) {
       _refreshingNotifier.value = true;
     }
     try {
-      final knownCharging =
-          _liveNotifier.value != null &&
-          isChargingBatteryStatus(_liveNotifier.value!.batteryStatus);
-      final summary = await widget.repository.getHomeSummary(
-        includeUsageReport: !knownCharging,
-        includeChargingSummary: true,
-        include24hChartOnly: knownCharging,
-      );
+      final summary = await widget.repository.getHomeSummary();
       if (!mounted) {
         return;
       }
@@ -144,6 +146,7 @@ class _OverviewPageState extends State<OverviewPage>
         });
       }
     } finally {
+      _readingSummary = false;
       if (mounted) {
         _refreshingNotifier.value = false;
       }
