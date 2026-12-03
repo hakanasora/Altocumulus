@@ -2,7 +2,6 @@ package altocumulus.battery.stats.utils
 
 import java.util.PriorityQueue
 
-const val HISTORY_CHART_MAX_GAP_DP = 12f
 const val HISTORY_CHART_MIN_BLIP_DP = 1f
 
 internal data class ChartSegment(val network: HistoryNetwork, val samples: List<HistorySample>)
@@ -74,25 +73,19 @@ internal class HistoryChart(
 
     fun layout(
         plotWidthDp: Float,
-        maxBridgeGapDp: Float = HISTORY_CHART_MAX_GAP_DP,
         minNetworkBlipDp: Float = HISTORY_CHART_MIN_BLIP_DP
     ): HistoryVisualChart {
         if (plotWidthDp <= 0f || !plotWidthDp.isFinite() || start >= end) {
             return baseLayout
         }
-        val bridgeLimitDp = maxBridgeGapDp.coerceAtLeast(0f)
         val blipLimitDp = minNetworkBlipDp.coerceAtLeast(0f)
         val widthFor = { firstTs: Long, lastTs: Long ->
             if (lastTs <= firstTs) 0f else (x(lastTs) - x(firstTs)) * plotWidthDp
         }
 
-        val shapedContext = bridgeRunsByGap(contextRuns, bridgeLimitDp, widthFor)
-        val (segments, isolated) = if (!splitNetwork) {
-            partitionRuns(bridgeRunsByGap(selectedRuns, bridgeLimitDp, widthFor))
-        } else {
-            shapeDischargingRuns(selectedRuns, bridgeLimitDp, blipLimitDp, widthFor)
-        }
-        return buildVisualChart(shapedContext, segments, isolated)
+        if (!splitNetwork) return baseLayout
+        val (segments, isolated) = shapeDischargingRuns(selectedRuns, blipLimitDp, widthFor)
+        return buildVisualChart(contextRuns, segments, isolated)
     }
 
     private fun buildVisualChart(
@@ -137,11 +130,7 @@ private fun partitionRuns(runs: List<List<HistorySample>>): Pair<List<ChartSegme
     return segments to isolated
 }
 
-private fun groupIntoChains(
-    runs: List<List<HistorySample>>,
-    bridgeLimitDp: Float,
-    widthFor: (Long, Long) -> Float
-): List<List<List<HistorySample>>> {
+private fun groupIntoChains(runs: List<List<HistorySample>>): List<List<List<HistorySample>>> {
     val nonEmpty = runs.filter { it.isNotEmpty() }
     if (nonEmpty.isEmpty()) return emptyList()
     val chains = mutableListOf(mutableListOf(nonEmpty.first()))
@@ -149,8 +138,7 @@ private fun groupIntoChains(
         val next = nonEmpty[index]
         val prevLast = chains.last().last().last()
         val nextFirst = next.first()
-        val sameChain = prevLast.captureId == nextFirst.captureId &&
-            (prevLast.chartTime == nextFirst.chartTime || widthFor(prevLast.chartTime, nextFirst.chartTime) < bridgeLimitDp)
+        val sameChain = prevLast.captureId == nextFirst.captureId && prevLast.sameCaptureSample(nextFirst)
         if (sameChain) {
             chains.last().add(next)
         } else {
@@ -160,23 +148,14 @@ private fun groupIntoChains(
     return chains
 }
 
-private fun bridgeRunsByGap(
-    runs: List<List<HistorySample>>,
-    bridgeLimitDp: Float,
-    widthFor: (Long, Long) -> Float
-): List<List<HistorySample>> = groupIntoChains(runs, bridgeLimitDp, widthFor).map { chain ->
-    flattenRuns(chain)
-}
-
 private fun shapeDischargingRuns(
     runs: List<List<HistorySample>>,
-    bridgeLimitDp: Float,
     blipLimitDp: Float,
     widthFor: (Long, Long) -> Float
 ): Pair<List<ChartSegment>, List<ChartMarker>> {
     val segments = mutableListOf<ChartSegment>()
     val isolated = mutableListOf<ChartMarker>()
-    for (chain in groupIntoChains(runs, bridgeLimitDp, widthFor)) {
+    for (chain in groupIntoChains(runs)) {
         ChainSmoother(chain, blipLimitDp, widthFor, segments, isolated).smooth()
     }
     return segments to isolated

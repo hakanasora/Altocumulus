@@ -224,30 +224,11 @@ class _SingleLineChartPainter extends CustomPainter {
       );
     }
 
-    if (points.length < 2) {
-      return;
-    }
-    final mapped = _mapPoints(points, tickMax, chartLeft, chartRight, chartTop, chartBottom);
-    final linePath = _smoothPath(mapped);
-    final fillPath = _fillPath(linePath, mapped.first.dx, mapped.last.dx, chartBottom);
-
-    canvas.drawPath(
-      fillPath,
-      Paint()
-        ..shader = ui.Gradient.linear(
-          const Offset(0, chartTop),
-          Offset(0, chartBottom),
-          [lineColor.withValues(alpha: 0.25), lineColor.withValues(alpha: 0.0)],
-        ),
-    );
-    canvas.drawPath(
-      linePath,
-      Paint()
-        ..color = lineColor
-        ..strokeWidth = 2
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
+    if (points.isEmpty) return;
+    _drawObservedSeries(
+      canvas, points, tickMax, lineColor,
+      Rect.fromLTRB(chartLeft, chartTop, chartRight, chartBottom),
+      points.first.x, points.last.x, 0.25,
     );
   }
 
@@ -349,8 +330,13 @@ class _MultiLineChartPainter extends CustomPainter {
       );
     }
 
-    _drawSeries(canvas, series0, tickMax0, line0Color, chartLeft, chartRight, chartTop, chartBottom);
-    _drawSeries(canvas, series1, tickMax1, line1Color, chartLeft, chartRight, chartTop, chartBottom);
+    if (series0.isNotEmpty || series1.isNotEmpty) {
+      final plot = Rect.fromLTRB(chartLeft, chartTop, chartRight, chartBottom);
+      final minX = math.min(series0.firstOrNull?.x ?? double.infinity, series1.firstOrNull?.x ?? double.infinity);
+      final maxX = math.max(series0.lastOrNull?.x ?? double.negativeInfinity, series1.lastOrNull?.x ?? double.negativeInfinity);
+      _drawObservedSeries(canvas, series0, tickMax0, line0Color, plot, minX, maxX, 0.15);
+      _drawObservedSeries(canvas, series1, tickMax1, line1Color, plot, minX, maxX, 0.15);
+    }
 
     _drawLegendItem(canvas, line0Color, line0Title, 30, size.height - 15);
     _drawLegendItem(
@@ -359,43 +345,6 @@ class _MultiLineChartPainter extends CustomPainter {
       line1Title,
       (size.width - 40) / 2,
       size.height - 15,
-    );
-  }
-
-  void _drawSeries(
-    Canvas canvas,
-    List<ChartPointDto> data,
-    double tickMax,
-    Color color,
-    double chartLeft,
-    double chartRight,
-    double chartTop,
-    double chartBottom,
-  ) {
-    if (data.length < 2) {
-      return;
-    }
-    final mapped = _mapPoints(data, tickMax, chartLeft, chartRight, chartTop, chartBottom);
-    final linePath = _smoothPath(mapped);
-    final fillPath = _fillPath(linePath, mapped.first.dx, mapped.last.dx, chartBottom);
-
-    canvas.drawPath(
-      fillPath,
-      Paint()
-        ..shader = ui.Gradient.linear(
-          Offset(0, chartTop),
-          Offset(0, chartBottom),
-          [color.withValues(alpha: 0.15), color.withValues(alpha: 0.0)],
-        ),
-    );
-    canvas.drawPath(
-      linePath,
-      Paint()
-        ..color = color
-        ..strokeWidth = 2
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
     );
   }
 
@@ -569,8 +518,9 @@ List<int> _computeTickValues(List<ChartPointDto> points, int? fixedMax) {
 
   var maxY = 0.0;
   for (final p in points) {
-    if (p.y.isFinite && p.y > maxY) {
-      maxY = p.y;
+    final y = p.y;
+    if (y != null && y.isFinite && y > maxY) {
+      maxY = y;
     }
   }
   final rawStep = maxY / _regularTickIntervals;
@@ -595,14 +545,16 @@ List<int> _computeTickValues(List<ChartPointDto> points, int? fixedMax) {
 }
 
 double? _averageY(List<ChartPointDto> points) {
-  if (points.isEmpty) {
-    return null;
-  }
   var total = 0.0;
+  var count = 0;
   for (final p in points) {
-    total += p.y;
+    final y = p.y;
+    if (y != null && y.isFinite) {
+      total += y;
+      count++;
+    }
   }
-  return total / points.length;
+  return count == 0 ? null : total / count;
 }
 
 List<int> _removeNearestTickToAverage(List<int> ticks, double? avg) {
@@ -638,23 +590,53 @@ String _formatAverageTick(double value) {
 double _yForValue(double value, double tickMax, double top, double bottom) =>
     bottom - (bottom - top) * value / math.max(1.0, tickMax);
 
-List<Offset> _mapPoints(
+void _drawObservedSeries(
+  Canvas canvas,
   List<ChartPointDto> points,
   double tickMax,
-  double left,
-  double right,
-  double top,
-  double bottom,
+  Color color,
+  Rect plot,
+  double minX,
+  double maxX,
+  double fillOpacity,
 ) {
-  final minX = points.first.x;
-  final rangeX = math.max(1.0, points.last.x - minX);
-  return [
-    for (final p in points)
-      Offset(
-        left + (right - left) * ((p.x - minX) / rangeX),
-        _yForValue(p.y, tickMax, top, bottom),
-      ),
-  ];
+  if (points.isEmpty) return;
+  final rangeX = math.max(1.0, maxX - minX);
+  final run = <Offset>[];
+  final stroke = Paint()
+    ..color = color
+    ..strokeWidth = 2
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+  final fill = Paint()
+    ..shader = ui.Gradient.linear(
+      plot.topLeft, plot.bottomLeft,
+      [color.withValues(alpha: fillOpacity), color.withValues(alpha: 0.0)],
+    );
+  void drawRun() {
+    if (run.length == 1) {
+      canvas.drawCircle(run.single, 2, Paint()..color = color);
+    } else if (run.length > 1) {
+      final line = _smoothPath(run);
+      canvas.drawPath(_fillPath(line, run.first.dx, run.last.dx, plot.bottom), fill);
+      canvas.drawPath(line, stroke);
+    }
+    run.clear();
+  }
+
+  for (final point in points) {
+    final y = point.y;
+    if (y == null || !y.isFinite) {
+      drawRun();
+    } else {
+      run.add(Offset(
+        plot.left + plot.width * (point.x - minX) / rangeX,
+        _yForValue(y, tickMax, plot.top, plot.bottom),
+      ));
+    }
+  }
+  drawRun();
 }
 
 Path _smoothPath(List<Offset> points) {

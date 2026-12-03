@@ -4,8 +4,12 @@ import android.os.BatteryManager
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
-internal typealias DataPointList = List<Pair<Float, Float>>
-internal typealias DataPointMutableList = MutableList<Pair<Float, Float>>
+internal typealias DataPointList = List<Pair<Float, Float?>>
+internal typealias DataPointMutableList = MutableList<Pair<Float, Float?>>
+
+private fun DataPointMutableList.markGap(x: Float) {
+    if (lastOrNull()?.second != null) add(x to null)
+}
 
 internal const val MIN_CHARGING_SESSION_PERCENTAGE = 10
 private const val MAX_RECORD_GAP_SECONDS = 120L
@@ -381,11 +385,16 @@ class BatteryStatsRecordAnalysis private constructor(
         val cutoff = now - 24L * 3600L
         val legacyOffset = legacyClock(now) - now
         fun BatteryStatsItem.wallTime() = timestamp - if (elapsedRealtimeMs == null) legacyOffset else 0L
-        val recent = records.filter { it.batteryPercentage in 0..100 && it.wallTime() > cutoff }
         val percentageDataPoints: DataPointMutableList = mutableListOf()
         var previous: BatteryStatsItem? = null
         var positionMs = 0L
-        for (record in recent) {
+        var missingLevel = false
+        for (record in records) {
+            if (record.wallTime() <= cutoff) continue
+            if (record.batteryPercentage !in 0..100) {
+                missingLevel = true
+                continue
+            }
             val last = previous
             positionMs += when {
                 last == null -> (record.wallTime() - cutoff) * 1000
@@ -395,10 +404,17 @@ class BatteryStatsRecordAnalysis private constructor(
             previous = record
             val x = positionMs / 1000f
             val y = record.batteryPercentage.toFloat()
+            if (last != null && (missingLevel || !last.isInContinuousRunWith(record))) {
+                val lastX = percentageDataPoints.last().first
+                percentageDataPoints.markGap((lastX + x) / 2)
+            }
+            missingLevel = false
             val point = percentageDataPoints.lastOrNull()
-            if (point?.first == x) {
+            val extendsPlateau = point?.second == y &&
+                percentageDataPoints.getOrNull(percentageDataPoints.lastIndex - 1)?.second == y
+            if (point?.second != null && (point.first == x || extendsPlateau)) {
                 percentageDataPoints[percentageDataPoints.lastIndex] = x to y
-            } else if (point?.second != y) {
+            } else {
                 percentageDataPoints.add(x to y)
             }
         }
@@ -576,6 +592,8 @@ class BatteryStatsRecordAnalysis private constructor(
                 powers.add(chartTime to power / 1000f)
                 powerSeconds += power.toDouble() * screenOnSeconds
                 measuredPowerDuration += screenOnSeconds
+            } else {
+                powers.markGap(chartTime)
             }
             temperatures.add(chartTime to sample.batteryTemperature.toFloat())
             seconds += screenOnSeconds
@@ -666,18 +684,32 @@ class BatteryStatsRecordAnalysis private constructor(
         val powers: DataPointMutableList = mutableListOf()
         val temperatures: DataPointMutableList = mutableListOf()
         var maxPower: Int? = null
+        var previous: BatteryStatsItem? = null
         val measurements = measureCharging(samples, chargingEndpoint) { sample, observedDuration ->
             val plottedTime = if (historical) observedDuration else sample.millisSince(first)
-            levels.add(plottedTime / 1000f to sample.batteryPercentage.toFloat())
-            sample.measuredPower?.let {
-                val power = it.coerceAtLeast(0)
-                maxPower = maxOf(maxPower ?: power, power)
-                powers.add(plottedTime / 1000f to power / 1000f)
+            val chartTime = plottedTime / 1000f
+            if (previous?.isInContinuousRunWith(sample) == false) {
+                levels.markGap(chartTime)
+                powers.markGap(chartTime)
+                temperatures.markGap(chartTime)
             }
-            temperatures.add(plottedTime / 1000f to sample.batteryTemperature.toFloat())
+            previous = sample
+            levels.add(chartTime to sample.batteryPercentage.toFloat())
+            val power = sample.measuredPower?.coerceAtLeast(0)
+            if (power != null) {
+                maxPower = maxOf(maxPower ?: power, power)
+                powers.add(chartTime to power / 1000f)
+            } else {
+                powers.markGap(chartTime)
+            }
+            temperatures.add(chartTime to sample.batteryTemperature.toFloat())
 
         }
-        if (chargingEndpoint != null) levels.add(measurements.durationMs / 1000f to last.batteryPercentage.toFloat())
+        if (chargingEndpoint != null) {
+            val chartTime = measurements.durationMs / 1000f
+            if (!samples.last().isInContinuousRunWith(last)) levels.markGap(chartTime)
+            levels.add(chartTime to last.batteryPercentage.toFloat())
+        }
         return BatteryStatsReport(
             duration = measurements.durationMs / 1000,
             percentageDifference = last.batteryPercentage - first.batteryPercentage,

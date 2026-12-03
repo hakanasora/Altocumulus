@@ -669,10 +669,24 @@ internal class AltocumulusBridgePlugin(
             temperatureDataPoints = toChartPoints(report.temperatureDataPoints)
         )
 
-    private fun toChartPoints(raw: List<Pair<Float, Float>>): List<ChartPointDto> =
-        simplifyLttb(normalizePoints(raw)).map { (x, y) ->
-            ChartPointDto(x = x.toDouble(), y = y.toDouble())
+    private fun toChartPoints(raw: DataPointList): List<ChartPointDto> = buildList {
+        val run = mutableListOf<Pair<Float, Float>>()
+        fun flushRun() {
+            for ((x, y) in simplifyLttb(normalizePoints(run))) {
+                add(ChartPointDto(x = x.toDouble(), y = y.toDouble()))
+            }
+            run.clear()
         }
+        for ((x, y) in raw) {
+            if (y == null) {
+                flushRun()
+                add(ChartPointDto(x = x.toDouble(), y = null))
+            } else {
+                run.add(x to y)
+            }
+        }
+        flushRun()
+    }
 
     private fun normalizePoints(dataPoints: List<Pair<Float, Float>>): List<Pair<Float, Float>> {
         if (dataPoints.size <= 1) return dataPoints

@@ -318,13 +318,13 @@ enum class HistoryDetailStatusDto(val raw: Int) {
 /** Generated class from Pigeon that represents data sent in messages. */
 data class ChartPointDto (
   val x: Double,
-  val y: Double
+  val y: Double? = null
 )
  {
   companion object {
     fun fromList(pigeonVar_list: List<Any?>): ChartPointDto {
       val x = pigeonVar_list[0] as Double
-      val y = pigeonVar_list[1] as Double
+      val y = pigeonVar_list[1] as Double?
       return ChartPointDto(x, y)
     }
   }

@@ -160,12 +160,12 @@ enum HistoryDetailStatusDto {
 class ChartPointDto {
   ChartPointDto({
     required this.x,
-    required this.y,
+    this.y,
   });
 
   double x;
 
-  double y;
+  double? y;
 
   List<Object?> _toList() {
     return <Object?>[
@@ -181,7 +181,7 @@ class ChartPointDto {
     result as List<Object?>;
     return ChartPointDto(
       x: result[0]! as double,
-      y: result[1]! as double,
+      y: result[1] as double?,
     );
   }
 

@@ -28,7 +28,7 @@ enum HistoryDetailStatusDto { unavailable, loading, failed, ready }
 class ChartPointDto {
   ChartPointDto({required this.x, required this.y});
   double x;
-  double y;
+  double? y;
 }
 
 class BatteryStatsReportDto {

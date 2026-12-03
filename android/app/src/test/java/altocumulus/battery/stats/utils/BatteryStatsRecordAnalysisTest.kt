@@ -7,6 +7,18 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BatteryStatsRecordAnalysisTest {
+    @Test fun overviewChartMarksMissingObservationsEvenWhenLevelDidNotChange() {
+        val now = GetTimeStamp()
+        val rows = listOf(
+            BatteryStatsItem(timestamp = now - 300, batteryPercentage = 80, captureId = 3, elapsedRealtimeMs = 5000),
+            BatteryStatsItem(timestamp = now - 290, batteryPercentage = 80, captureId = 3, elapsedRealtimeMs = 15000),
+            BatteryStatsItem(timestamp = now - 30, batteryPercentage = 80, captureId = 3, elapsedRealtimeMs = 275000),
+            BatteryStatsItem(timestamp = now - 5, batteryPercentage = 77, captureId = 4, elapsedRealtimeMs = 4000)
+        )
+        val points = BatteryStatsRecordAnalysis(rows).calculateUsagePercentageDataPoints()
+        assertEquals(listOf(80f, 80f, null, 80f, null, 77f), points.map { it.second })
+    }
+
     @Test fun unavailablePowerDoesNotMakeUpAnAverageOrEraseLevelChanges() {
         val now = GetTimeStamp()
         val rows = (0..10).map { index ->

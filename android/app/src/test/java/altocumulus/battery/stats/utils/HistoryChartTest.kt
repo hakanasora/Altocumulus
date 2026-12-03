@@ -106,7 +106,7 @@ class HistoryChartTest {
         assertEquals(listOf(100L, 101L), historyTickTimes(100, 101))
     }
 
-    @Test fun chartLayoutBridgesSameCaptureDozeGapsUnderThresholdAndLeavesWideOrRestartGapsSplit() {
+    @Test fun chartLayoutPreservesShortAndWideGapsAndRestarts() {
         assertEquals(120L, HISTORY_GAP_SECONDS)
         val samples = sampleSpan(0L, 1000L, network = 1, capture = 1, percentage = 90) +
             sampleSpan(1600L, 3000L, network = 1, capture = 1, percentage = 87) +
@@ -117,18 +117,9 @@ class HistoryChartTest {
         assertEquals(4, chart.selectedRuns.size)
 
         val visual = chart.layout(plotWidthDp = 300f)
-        assertEquals(3, visual.selectedSegments.size)
-        assertEquals(3, visual.contextRuns.size)
-        assertEquals(0L, visual.selectedSegments[0].samples.first().timestamp)
-        assertEquals(3000L, visual.selectedSegments[0].samples.last().timestamp)
-        assertTrue(visual.selectedSegments[0].samples.any { it.timestamp == 1000L })
-        assertTrue(visual.selectedSegments[0].samples.any { it.timestamp == 1600L })
-        assertEquals(4400L, visual.selectedSegments[1].samples.first().timestamp)
-        assertEquals(6000L, visual.selectedSegments[1].samples.last().timestamp)
-        assertEquals(6200L, visual.selectedSegments[2].samples.first().timestamp)
-        assertEquals(32400L, visual.selectedSegments[2].samples.last().timestamp)
-        assertEquals(0L, visual.contextRuns[0].first().timestamp)
-        assertEquals(3000L, visual.contextRuns[0].last().timestamp)
+        val expectedBounds = listOf(0L to 1000L, 1600L to 3000L, 4400L to 6000L, 6200L to 32400L)
+        assertEquals(expectedBounds, visual.selectedSegments.map { it.samples.first().timestamp to it.samples.last().timestamp })
+        assertEquals(expectedBounds, visual.contextRuns.map { it.first().timestamp to it.last().timestamp })
         assertTrue(visual.isolatedPoints.isEmpty())
     }
 
@@ -137,8 +128,8 @@ class HistoryChartTest {
             HistorySample.from(row(10002L, network = 0, percentage = 80)) +
             HistorySample.from(row(10010L, network = 2, percentage = 80)) +
             sampleSpan(10012L, 12000L, network = 1, percentage = 78) +
-            HistorySample.from(row(12600L, network = 0, percentage = 77)) +
-            sampleSpan(12602L, 32400L, network = 1, percentage = 40)
+            HistorySample.from(row(12002L, network = 0, percentage = 77)) +
+            sampleSpan(12004L, 32400L, network = 1, percentage = 40)
         val visual = HistoryChart(0L, 32400L, emptyList(), transientOnly)
             .layout(plotWidthDp = 300f)
         assertEquals(listOf(HistoryNetwork.WLAN), visual.networks)
@@ -152,8 +143,8 @@ class HistoryChartTest {
             HistorySample.from(row(10002L, network = 0, percentage = 80)) +
             HistorySample.from(row(10010L, network = 2, percentage = 80)) +
             sampleSpan(10012L, 12000L, network = 1, percentage = 78) +
-            HistorySample.from(row(12600L, network = 0, percentage = 77)) +
-            sampleSpan(12602L, 15000L, network = 1, percentage = 74) +
+            HistorySample.from(row(12002L, network = 0, percentage = 77)) +
+            sampleSpan(12004L, 15000L, network = 1, percentage = 74) +
             sampleSpan(15002L, 15270L, network = 0, percentage = 73) +
             sampleSpan(15272L, 25000L, network = 1, percentage = 55) +
             HistorySample.from(row(27000L, network = 2, percentage = 52)) +
@@ -183,7 +174,7 @@ class HistoryChartTest {
         assertEquals(32400L, visual.selectedSegments[3].samples.last().timestamp)
     }
 
-    @Test fun chartLayoutBridgedSwitchTouchesAtTargetEdgeWithoutHairlineGap() {
+    @Test fun chartLayoutNetworkSwitchKeepsAnUnobservedGap() {
         val selected = sampleSpan(0L, 10000L, network = 1, percentage = 90) +
             sampleSpan(10500L, 32400L, network = 0, percentage = 50)
         val chart = HistoryChart(0L, 32400L, emptyList(), selected)
@@ -192,8 +183,8 @@ class HistoryChartTest {
         assertEquals(2, visual.selectedSegments.size)
         assertEquals(HistoryNetwork.WLAN, visual.selectedSegments[0].network)
         assertEquals(HistoryNetwork.OFFLINE, visual.selectedSegments[1].network)
-        assertEquals(10500L, visual.selectedSegments[0].samples.last().timestamp)
-        assertEquals(HistoryNetwork.OFFLINE.code, visual.selectedSegments[0].samples.last().networkType)
+        assertEquals(10000L, visual.selectedSegments[0].samples.last().timestamp)
+        assertEquals(HistoryNetwork.WLAN.code, visual.selectedSegments[0].samples.last().networkType)
         assertEquals(10500L, visual.selectedSegments[1].samples.first().timestamp)
         assertEquals(listOf(HistoryNetwork.WLAN, HistoryNetwork.OFFLINE), visual.networks)
     }
@@ -216,7 +207,7 @@ class HistoryChartTest {
         assertEquals(HistoryNetwork.OFFLINE.code, dischargingVisual.endpoints.last().sample.networkType)
     }
 
-    @Test fun chartLayoutChargingBridgesWithoutSplitting() {
+    @Test fun chartLayoutChargingLeavesUnobservedIntervalsSeparated() {
         val chargingSamples = sampleSpan(0L, 9960L, network = 1, connected = 1, percentage = 20) +
             HistorySample.from(row(10000L, connected = 1, network = 2, percentage = 50)) +
             sampleSpan(10500L, 32400L, network = 0, connected = 1, percentage = 80)
@@ -229,11 +220,10 @@ class HistoryChartTest {
         )
         assertEquals(2, chargingChart.selectedRuns.size)
         val chargingVisual = chargingChart.layout(plotWidthDp = 300f)
-        assertEquals(1, chargingVisual.selectedSegments.size)
-        assertEquals(0L, chargingVisual.selectedSegments.single().samples.first().timestamp)
-        assertEquals(32400L, chargingVisual.selectedSegments.single().samples.last().timestamp)
-        assertTrue(chargingVisual.selectedSegments.single().samples.any { it.timestamp == 10000L })
-        assertTrue(chargingVisual.selectedSegments.single().samples.any { it.timestamp == 10500L })
+        assertEquals(
+            listOf(0L to 10000L, 10500L to 32400L),
+            chargingVisual.selectedSegments.map { it.samples.first().timestamp to it.samples.last().timestamp }
+        )
     }
 
     @Test fun chartLayoutReturnsBaselineWhenPlotWidthNonPositiveOrDomainEmpty() {
