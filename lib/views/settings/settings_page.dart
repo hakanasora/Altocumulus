@@ -299,7 +299,7 @@ class _SettingsPageState extends State<SettingsPage>
           ),
           DecorationListItem(
             leading: GlyphIcon(AppGlyphs.bolt, color: iconColor),
-            title: const Text('精准电流显示'),
+            title: const ExcludeSemantics(child: Text('精准电流显示')),
             trailing: Switch(
               value:
                   _pendingPreciseCurrent ??
@@ -320,7 +320,7 @@ class _SettingsPageState extends State<SettingsPage>
         items: [
           DecorationListItem(
             leading: GlyphIcon(AppGlyphs.monitor, color: iconColor),
-            title: const Text('实时悬浮窗监视器'),
+            title: const ExcludeSemantics(child: Text('实时悬浮窗监视器')),
             trailing: Switch(
               value: settings.floatMonitorRunning,
               semanticLabel: '实时悬浮窗监视器',

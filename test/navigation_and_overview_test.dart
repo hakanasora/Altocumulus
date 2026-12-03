@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/prism_ui.dart';
 
@@ -9,6 +10,8 @@ class FakeAltocumulusRepository extends AltocumulusRepository {
   int summaryCalls = 0;
   int currentMw = 3200;
   bool exitCalled = false;
+  bool serviceCreated = true;
+  bool hasChart = true;
 
   @override
   Stream<void> get historyUpdates => const Stream<void>.empty();
@@ -21,7 +24,7 @@ class FakeAltocumulusRepository extends AltocumulusRepository {
 
   LiveBatterySnapshotDto _snapshot() {
     return LiveBatterySnapshotDto(
-      serviceCreated: true,
+      serviceCreated: serviceCreated,
       currentAdjusted: true,
       preciseCurrent: false,
       currentUnitUA: true,
@@ -41,11 +44,11 @@ class FakeAltocumulusRepository extends AltocumulusRepository {
       usedPercentage: 16,
       screenOnDuration: 7500,
       remainingUsageTime: 21600,
-      percentageDataPoints: [
+      percentageDataPoints: hasChart ? [
         ChartPointDto(x: 0, y: 100),
         ChartPointDto(x: 1, y: 92),
         ChartPointDto(x: 2, y: 84),
-      ],
+      ] : [],
     );
   }
 
@@ -150,6 +153,35 @@ class FakeAltocumulusRepository extends AltocumulusRepository {
 }
 
 void main() {
+  testWidgets('overview can scroll its final action above the floating dock', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(320, 640)
+      ..devicePixelRatio = 1
+      ..padding = const FakeViewPadding(top: 24, bottom: 24);
+    addTearDown(tester.view.reset);
+    final repository = FakeAltocumulusRepository()
+      ..serviceCreated = false
+      ..hasChart = false;
+    await tester.pumpWidget(
+      AltocumulusApp(
+        repository: repository,
+        powerAnalysisBuilder: (_) => const Center(child: Text('分析测试页面')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.dragFrom(const Offset(120, 540), const Offset(0, -365));
+    await tester.pumpAndSettle();
+
+    final action = find.text('耗电分析');
+    final dock = find.byType(NavigationDock);
+    expect(tester.getBottomRight(action).dy, lessThan(tester.getTopLeft(dock).dy));
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(find.text('分析测试页面'), findsOneWidget);
+  });
+
   testWidgets(
     '3-tab NavigationDock switches cleanly, pauses inactive polling, and keeps idle glass captures at 0',
     (tester) async {

@@ -200,6 +200,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('液态玻璃档位'), findsOneWidget);
+      expect(find.bySemanticsLabel('精准电流显示'), findsOneWidget);
       expect(
         tester.getTopLeft(find.text('电流调整与校准')).dy,
         lessThan(tester.getTopLeft(find.text('精准电流显示')).dy),
@@ -292,6 +293,8 @@ void main() {
       expect(find.text('-520000 µA'), findsOneWidget);
       expect(find.widgetWithText(ListHeader, '校准参数'), findsOneWidget);
       expect(find.byType(Switch), findsNWidgets(3));
+      final reverseLabel = tester.getSemantics(find.byType(Switch).first).label;
+      expect(RegExp('电流符号反转').allMatches(reverseLabel), hasLength(1));
       expect(banner.hitTestable(), findsOneWidget);
       await tester.pump(BannerLevel.info.duration);
       await tester.pumpAndSettle();

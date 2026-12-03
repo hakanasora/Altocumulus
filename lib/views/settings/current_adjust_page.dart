@@ -282,7 +282,7 @@ class _CalibrationControls extends StatelessWidget {
                 size: 20,
                 color: AppSemanticColors.accentBlue(colorScheme),
               ),
-              title: const Text('电流符号反转'),
+              title: const ExcludeSemantics(child: Text('电流符号反转')),
               subtitle: const Text('当充电显示负值或放电显示正值时开启'),
               trailing: Switch(
                 value: data.currentReverse,
@@ -296,7 +296,7 @@ class _CalibrationControls extends StatelessWidget {
                 size: 20,
                 color: AppSemanticColors.accentBlue(colorScheme),
               ),
-              title: const Text('系统以微安 (uA) 上报'),
+              title: const ExcludeSemantics(child: Text('系统以微安 (uA) 上报')),
               subtitle: const Text('当读数放大 1000 倍（数万以上）时开启'),
               trailing: Switch(
                 value: data.currentUnitUA,
@@ -310,7 +310,7 @@ class _CalibrationControls extends StatelessWidget {
                 size: 20,
                 color: AppSemanticColors.accentBlue(colorScheme),
               ),
-              title: const Text('双电芯串联电池'),
+              title: const ExcludeSemantics(child: Text('双电芯串联电池')),
               subtitle: const Text('电压与功率计算按 2× 串联电芯换算'),
               trailing: Switch(
                 value: data.dualBattery,
