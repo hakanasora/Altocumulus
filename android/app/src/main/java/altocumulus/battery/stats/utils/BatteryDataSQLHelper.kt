@@ -195,23 +195,42 @@ class BatteryDataSQLHelper(context: Context) :
     fun optimize() {
         try {
             val dataBase = writableDatabase
-            val now = GetTimeStamp()
-            val cutoff = now - HISTORY_WINDOW_SECONDS
-            val legacyCutoff = legacyClock(now) - HISTORY_WINDOW_SECONDS
-            val minCutoff = minOf(cutoff, legacyCutoff)
-            val latest = readLatest(dataBase)
-            if (latest == null || allowsHistoryPruning(latest, now, SystemClock.elapsedRealtime(), currentBootCount(appContext))) {
+            val bootCount = currentBootCount(appContext)
+            if (bootCount != null) {
+                val elapsedMs = SystemClock.elapsedRealtime()
                 dataBase.transaction {
-                    delete(tableName,
-                        "(elapsedRealtimeMs IS NULL AND timestamp < ?) OR (elapsedRealtimeMs IS NOT NULL AND timestamp < ?)",
-                        arrayOf(legacyCutoff.toString(), cutoff.toString()))
-                    delete(deletedTableName, "lastTimestamp < ?", arrayOf(minCutoff.toString()))
-                    if (tableExists(dataBase, sessionIndexTableName)) {
-                        delete(sessionIndexTableName, "lastTimestamp < ?", arrayOf(minCutoff.toString()))
+                    val cutoff = historyRetentionCutoff(bootCount, elapsedMs) ?: rawQuery(
+                        "SELECT bootCount, MAX(elapsedRealtimeMs) FROM $tableName " +
+                            "WHERE bootCount < ? AND elapsedRealtimeMs > 0 GROUP BY bootCount ORDER BY bootCount DESC",
+                        arrayOf(bootCount.toString())
+                    ).use { cursor ->
+                        val olderBootUptimes = sequence {
+                            while (cursor.moveToNext()) yield(cursor.getInt(0) to cursor.getLong(1))
+                        }
+                        historyRetentionCutoff(bootCount, elapsedMs, olderBootUptimes)
+                    } ?: return@transaction
+
+                    val expired = "bootCount < ? OR (bootCount = ? AND elapsedRealtimeMs < ?)"
+                    val args = arrayOf(cutoff.bootCount.toString(), cutoff.bootCount.toString(), cutoff.elapsedMs.toString())
+                    val lastExpired = rawQuery("SELECT MAX(sampleId) FROM $tableName WHERE $expired", args).use { cursor ->
+                        if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else return@transaction
                     }
-                    if (tableExists(dataBase, healthIndexTableName)) {
-                        delete(healthIndexTableName, "endTimestamp < ?", arrayOf(minCutoff.toString()))
-                    }
+                    delete(tableName, "($expired) OR (bootCount IS NULL AND sampleId < ?)", args + lastExpired.toString())
+
+                    val expiredSession = "NOT EXISTS (SELECT 1 FROM $tableName WHERE sampleId = $sessionIndexTableName.firstSampleId) OR " +
+                        "NOT EXISTS (SELECT 1 FROM $tableName WHERE sampleId = $sessionIndexTableName.endpointSampleId)"
+                    delete(deletedTableName, """
+                        EXISTS (SELECT 1 FROM $sessionIndexTableName
+                            WHERE sessionKind = $deletedTableName.sessionKind
+                            AND firstTimestamp = $deletedTableName.firstTimestamp
+                            AND lastTimestamp = $deletedTableName.lastTimestamp
+                            AND digest = $deletedTableName.digest
+                            AND ($expiredSession))
+                    """.trimIndent(), null)
+                    delete(sessionIndexTableName, expiredSession, null)
+                    delete(healthIndexTableName,
+                        "NOT EXISTS (SELECT 1 FROM $tableName WHERE sampleId = $healthIndexTableName.startSampleId) OR " +
+                            "NOT EXISTS (SELECT 1 FROM $tableName WHERE sampleId = $healthIndexTableName.endSampleId)", null)
                 }
             }
             syncDerivedIndex(dataBase)

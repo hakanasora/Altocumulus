@@ -15,14 +15,11 @@ class BatteryHistoryTest {
     private fun BatteryStatsItem.recorded(id: Long, elapsedMs: Long) =
         copy(sampleId = id, elapsedRealtimeMs = elapsedMs)
 
-    @Test fun pruningRequiresAgreementBetweenObservedWallAndElapsedTime() {
-        val latest = BatteryStatsItem(timestamp = 1000, elapsedRealtimeMs = 2_000_000)
-        assertTrue(allowsHistoryPruning(latest, 1010, 2_010_000))
-        assertFalse(allowsHistoryPruning(latest, 10_000, 2_010_000))
-        assertFalse(allowsHistoryPruning(latest, 105, 2_010_000))
-        assertFalse(allowsHistoryPruning(latest, 1010, 1000))
-        assertTrue(allowsHistoryPruning(latest.copy(bootCount = 1), 1010, 1000, bootCount = 2))
-        assertFalse(allowsHistoryPruning(latest.copy(bootCount = 1), 900, 1000, bootCount = 2))
+    @Test fun reconnectAndRebootDoNotEstablishAgeFromBriefObservations() {
+        val lastBootUptime = 2_000_000L
+        assertNull(historyRetentionCutoff(1, lastBootUptime + 10_000))
+        assertNull(historyRetentionCutoff(1, 1_000))
+        assertNull(historyRetentionCutoff(2, 1_000, sequenceOf(1 to lastBootUptime)))
     }
 
     @Test fun wallClockRollbackKeepsBoundaryOrderDurationAndActualChartDates() {
