@@ -750,9 +750,9 @@ class BatteryDataSQLHelper(context: Context) :
                 var count = 0
                 val elapsed = lastElapsed
                 val selection = "captureId = ? AND elapsedRealtimeMs IS NOT NULL" +
-                    if (elapsed == null) "" else " AND (elapsedRealtimeMs, sampleId) > (?, ?)"
+                    if (elapsed == null) "" else " AND elapsedRealtimeMs >= ? AND (elapsedRealtimeMs > ? OR sampleId > ?)"
                 val args = if (elapsed == null) arrayOf(captureId.toString())
-                    else arrayOf(captureId.toString(), elapsed.toString(), lastSampleId.toString())
+                    else arrayOf(captureId.toString(), elapsed.toString(), elapsed.toString(), lastSampleId.toString())
                 database.query(
                     tableName,
                     columns,

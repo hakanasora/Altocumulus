@@ -348,10 +348,16 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
           children: [
             ...items,
             const SizedBox(height: 12),
-            PowerStatsGrid(
-              screenOn: powerAnalysis.screenOn,
-              screenOff: powerAnalysis.screenOff,
-            ),
+            if (powerAnalysis.screenOn.duration + powerAnalysis.screenOff.duration > 0)
+              PowerStatsGrid(
+                screenOn: powerAnalysis.screenOn,
+                screenOff: powerAnalysis.screenOff,
+              )
+            else
+              const SectionMessageCard(
+                title: '样本数量不足，无法统计放电数据',
+                glyph: AppGlyphs.info,
+              ),
           ],
         ),
         AppUsageSliverSection(

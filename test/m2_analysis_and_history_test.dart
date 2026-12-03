@@ -15,6 +15,8 @@ class _M2FakeRepository extends AltocumulusRepository {
   bool hideWireless = false;
   int batteryStatus = 3;
   bool preciseCurrent = false;
+  int? historyPageSize;
+  final Set<int> failingHistoryOffsets = {};
   List<DeletedSessionKeyDto> lastDeleted = const [];
   double? lastPlotWidthDp;
 
@@ -203,12 +205,17 @@ class _M2FakeRepository extends AltocumulusRepository {
     required int limit,
     required bool forceRefresh,
   }) async {
+    if (failingHistoryOffsets.remove(offset)) {
+      throw StateError('Injected history read failure');
+    }
     final visible = _allRows.where((r) {
       if (hideWireless && r.chargeSource == ChargeSourceDto.wireless) {
         return false;
       }
       return true;
     }).toList();
+    final items = visible.skip(offset).take(historyPageSize ?? limit).toList();
+    final nextOffset = offset + items.length;
     return HistoryPageResultDto(
       loadStatus: HistoryLoadStatusDto.ready,
       refreshStatus: HistoryRefreshStatusDto.fresh,
@@ -217,8 +224,9 @@ class _M2FakeRepository extends AltocumulusRepository {
       isFilteringActive: tier != HistoryFilterTierDto.off || hideWireless,
       totalCount: _allRows.length,
       hiddenCount: _allRows.length - visible.length,
-      hasMore: false,
-      items: visible,
+      hasMore: nextOffset < visible.length,
+      nextOffset: nextOffset < visible.length ? nextOffset : null,
+      items: items,
     );
   }
 
@@ -370,6 +378,32 @@ void main() {
     expect(appUsagePercentText(null), '暂无有效数据');
     expect(appUsagePercentText(0.5), '<1%');
     expect(appUsagePercentText(5.0), '5%');
+  });
+
+  testWidgets('history retries failed reads and can load the next page manually',
+      (tester) async {
+    final repository = _M2FakeRepository()
+      ..historyPageSize = 1
+      ..failingHistoryOffsets.addAll([0, 1]);
+    addTearDown(repository.dispose);
+    await tester.pumpWidget(AltocumulusApp(repository: repository));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('历史'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('历史记录读取失败'), findsOneWidget);
+    await tester.tap(find.text('重试'));
+    await tester.pumpAndSettle();
+    expect(find.text('屏幕放电'), findsOneWidget);
+    expect(find.text('无线充电'), findsNothing);
+
+    await tester.tap(find.text('加载更多'));
+    await tester.pumpAndSettle();
+    expect(find.text('加载更多失败'), findsOneWidget);
+    expect(find.text('屏幕放电'), findsOneWidget);
+    await tester.tap(find.text('重试'));
+    await tester.pumpAndSettle();
+    expect(find.text('无线充电'), findsOneWidget);
   });
 
   testWidgets(
