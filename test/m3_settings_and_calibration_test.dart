@@ -204,6 +204,10 @@ void main() {
       tester.renderObject<RenderParagraph>(appearance).didExceedMaxLines,
       isFalse,
     );
+    expect(
+      tester.getTopLeft(appearance).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(find.text('外观模式')).dy),
+    );
     await tester.tap(appearance);
     await tester.pumpAndSettle();
     expect(find.text('深色'), findsOneWidget);

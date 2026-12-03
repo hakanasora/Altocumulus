@@ -423,6 +423,7 @@ class _OptionListItem<T> extends StatelessWidget {
     return DecorationListItem(
       leading: leading,
       title: Text(title),
+      subtitle: largeText ? Text(labelOf(value)) : null,
       contentPadding: EdgeInsetsDirectional.only(
         start: insets.leading,
         end: insets.trailing - _buttonPadding - _pickerGlyphInset,
@@ -438,28 +439,24 @@ class _OptionListItem<T> extends StatelessWidget {
               textStyle: context.listTitleStyle,
               padding: const EdgeInsets.symmetric(horizontal: _buttonPadding),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 4,
-              children: [
-                Flexible(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 160),
-                    child: largeText
-                        ? Text(
-                            labelOf(value),
-                            textAlign: TextAlign.end,
-                            maxLines: 2,
-                          )
-                        : PopupValueText(
+            child: largeText
+                ? const GlyphIcon(Glyphs.picker)
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 4,
+                    children: [
+                      Flexible(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 160),
+                          child: PopupValueText(
                             labelOf(value),
                             alignment: AlignmentDirectional.centerEnd,
                           ),
+                        ),
+                      ),
+                      const GlyphIcon(Glyphs.picker),
+                    ],
                   ),
-                ),
-                const GlyphIcon(Glyphs.picker),
-              ],
-            ),
           );
         },
         popupBuilder: (_) => PopupMenu(
