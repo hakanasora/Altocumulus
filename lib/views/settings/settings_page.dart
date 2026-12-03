@@ -255,6 +255,15 @@ class _SettingsPageState extends State<SettingsPage>
       ];
     }
 
+    final version = Text(
+      'v${settings.versionName} (${settings.versionCode})',
+      style: AppTextStyle.caption1.of(context).copyWith(
+        color: colorScheme.onSurfaceVariant,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+    final largeText = _usesLargeSettingsText(context);
+
     return [
       ListenableBuilder(
         listenable: widget.themeController,
@@ -377,15 +386,8 @@ class _SettingsPageState extends State<SettingsPage>
           DecorationListItem(
             leading: GlyphIcon(AppGlyphs.info, color: iconColor),
             title: const Text('版本信息'),
-            trailing: Text(
-              'v${settings.versionName} (${settings.versionCode})',
-              style: AppTextStyle.caption1
-                  .of(context)
-                  .copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-            ),
+            subtitle: largeText ? version : null,
+            trailing: largeText ? null : version,
           ),
         ],
       ),
@@ -416,6 +418,7 @@ class _OptionListItem<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final insets = context.listInsets;
+    final largeText = _usesLargeSettingsText(context);
     PopupOpen? openMenu;
     return DecorationListItem(
       leading: leading,
@@ -442,10 +445,16 @@ class _OptionListItem<T> extends StatelessWidget {
                 Flexible(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 160),
-                    child: PopupValueText(
-                      labelOf(value),
-                      alignment: AlignmentDirectional.centerEnd,
-                    ),
+                    child: largeText
+                        ? Text(
+                            labelOf(value),
+                            textAlign: TextAlign.end,
+                            maxLines: 2,
+                          )
+                        : PopupValueText(
+                            labelOf(value),
+                            alignment: AlignmentDirectional.centerEnd,
+                          ),
                   ),
                 ),
                 const GlyphIcon(Glyphs.picker),
@@ -467,3 +476,7 @@ class _OptionListItem<T> extends StatelessWidget {
     );
   }
 }
+
+bool _usesLargeSettingsText(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(AppTextStyle.body.size) >=
+    AppTextStyle.body.size * 1.3;

@@ -2,6 +2,7 @@ import 'package:altocumulus/app/altocumulus_app.dart';
 import 'package:altocumulus/app/app_theme.dart';
 import 'package:altocumulus/bridge/altocumulus_repository.dart';
 import 'package:altocumulus/views/settings/settings_page.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/prism_ui.dart';
@@ -184,6 +185,47 @@ class _M3FakeRepository extends AltocumulusRepository {
 }
 
 void main() {
+  testWidgets('large text keeps appearance and version values readable', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(320, 640)
+      ..devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(AltocumulusApp(repository: _M3FakeRepository()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('设置'));
+    await tester.pumpAndSettle();
+
+    final appearance = find.text('跟随系统');
+    expect(
+      tester.renderObject<RenderParagraph>(appearance).didExceedMaxLines,
+      isFalse,
+    );
+    await tester.tap(appearance);
+    await tester.pumpAndSettle();
+    expect(find.text('深色'), findsOneWidget);
+    await tester.tap(find.text('深色'));
+    await tester.pumpAndSettle();
+
+    final version = find.text('v2.0.0 (200000)');
+    await tester.scrollUntilVisible(
+      version,
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(
+      tester.renderObject<RenderParagraph>(version).didExceedMaxLines,
+      isFalse,
+    );
+    expect(
+      tester.getTopLeft(version).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(find.text('版本信息')).dy),
+    );
+  });
+
   testWidgets(
     'Settings switches glass/theme modes, clears history via dialog, and navigates to CurrentAdjustPage',
     (tester) async {
