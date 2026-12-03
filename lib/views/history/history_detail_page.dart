@@ -124,6 +124,7 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
     for (final entry in entries) {
       final pkg = entry.packageName;
       if (pkg.isEmpty ||
+          (entry.iconPath?.isNotEmpty ?? false) ||
           _resolvedIconPaths.containsKey(pkg) ||
           _resolvingPackages.contains(pkg)) {
         continue;

@@ -181,40 +181,42 @@ internal class AltocumulusBridgePlugin(
                         utcDayLabel = { ts -> historyDayHeading(ts, clock, false, zone) },
                         dayLabel = { ts -> historyDayHeading(ts, legacyClock(clock), wallClockEncoding, zone) }
                     )
-                    val flat = mutableListOf<HistorySessionRowDto>()
-                    for ((dayLabel, entries) in grouped.groups) {
-                        for (session in entries) {
-                            flat.add(
-                                HistorySessionRowDto(
-                                    ref = toSessionRefDto(session.ref),
-                                    key = toDeletedKeyDto(session.deletionKey),
-                                    dayLabel = dayLabel,
-                                    title = historySessionTitle(
-                                        session.ref.kind,
-                                        session.firstPercentage,
-                                        session.lastPercentage
-                                    ),
-                                    timeRange = historySessionTimeRange(
-                                        session.ref.firstTimestamp,
-                                        session.ref.lastTimestamp,
-                                        wallClockEncoding && !session.usesUtcTime,
-                                        zone
-                                    ),
-                                    durationText = DurationToText(session.duration),
-                                    duration = session.duration,
-                                    firstPercentage = session.firstPercentage.toLong(),
-                                    lastPercentage = session.lastPercentage.toLong(),
-                                    chargeSource = toChargeSourceDto(session.chargeSource),
-                                    usesUtcTime = session.usesUtcTime,
-                                    isShortZeroChange = session.isShortZeroChange
-                                )
+                    val totalCount = state.sessions.size - grouped.hiddenCount
+                    val safeOffset = offset.coerceIn(0, totalCount.toLong()).toInt()
+                    val pageSize = limit.coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
+                    val slice = grouped.groups.asSequence()
+                        .flatMap { (dayLabel, entries) ->
+                            entries.asSequence().map { dayLabel to it }
+                        }
+                        .drop(safeOffset)
+                        .take(pageSize)
+                        .map { (dayLabel, session) ->
+                            HistorySessionRowDto(
+                                ref = toSessionRefDto(session.ref),
+                                key = toDeletedKeyDto(session.deletionKey),
+                                dayLabel = dayLabel,
+                                title = historySessionTitle(
+                                    session.ref.kind,
+                                    session.firstPercentage,
+                                    session.lastPercentage
+                                ),
+                                timeRange = historySessionTimeRange(
+                                    session.ref.firstTimestamp,
+                                    session.ref.lastTimestamp,
+                                    wallClockEncoding && !session.usesUtcTime,
+                                    zone
+                                ),
+                                durationText = DurationToText(session.duration),
+                                duration = session.duration,
+                                firstPercentage = session.firstPercentage.toLong(),
+                                lastPercentage = session.lastPercentage.toLong(),
+                                chargeSource = toChargeSourceDto(session.chargeSource),
+                                usesUtcTime = session.usesUtcTime,
+                                isShortZeroChange = session.isShortZeroChange
                             )
                         }
-                    }
-                    val safeOffset = offset.toInt().coerceIn(0, flat.size)
-                    val safeLimit = limit.toInt().coerceAtLeast(1)
-                    val end = minOf(flat.size, safeOffset + safeLimit)
-                    val slice = if (safeOffset < end) flat.subList(safeOffset, end) else emptyList()
+                        .toList()
+                    val end = safeOffset + slice.size
                     val refreshStatus = when (state.refresh) {
                         HistorySnapshotStore.Refresh.Fresh -> HistoryRefreshStatusDto.FRESH
                         HistorySnapshotStore.Refresh.Refreshing -> HistoryRefreshStatusDto.REFRESHING
@@ -226,10 +228,10 @@ internal class AltocumulusBridgePlugin(
                         filterTier = toFilterTierDto(filterSpec.tier),
                         hideWirelessCharging = filterSpec.hideWirelessCharging,
                         isFilteringActive = filterSpec.isFilteringActive,
-                        totalCount = flat.size.toLong(),
+                        totalCount = totalCount.toLong(),
                         hiddenCount = grouped.hiddenCount.toLong(),
-                        hasMore = end < flat.size,
-                        nextOffset = if (end < flat.size) end.toLong() else null,
+                        hasMore = end < totalCount,
+                        nextOffset = if (end < totalCount) end.toLong() else null,
                         items = slice
                     )
                 }
