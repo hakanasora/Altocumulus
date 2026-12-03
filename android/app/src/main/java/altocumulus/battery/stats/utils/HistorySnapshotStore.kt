@@ -97,6 +97,11 @@ internal class HistorySnapshotStore(
     }
 
     @Synchronized
+    fun retentionPruned() {
+        if (started) invalidate()
+    }
+
+    @Synchronized
     fun beginMutation(clearVisible: Boolean = true) {
         mutationsInProgress++
         invalidate(clearVisible = clearVisible)

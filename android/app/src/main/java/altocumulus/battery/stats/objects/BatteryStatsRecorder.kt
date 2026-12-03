@@ -45,7 +45,11 @@ object BatteryStatsRecorder {
         sqlHelper?.readLatestChargingSessionRecords(GetTimeStamp()).orEmpty()
     internal fun getBatteryHealth(): BatteryHealthReport =
         sqlHelper?.readBatteryHealth(GetTimeStamp()) ?: BatteryHealthReport()
-    fun optimize() { writer.execute { sqlHelper?.optimize() } }
+    fun optimize() {
+        writer.execute {
+            if (sqlHelper?.optimize() == true) history?.retentionPruned()
+        }
+    }
     internal fun deleteHistoryData(context: Context, onComplete: (Boolean) -> Unit) {
         mutateHistory(context, clearVisible = true, onComplete = onComplete) { it.deleteAll() }
     }

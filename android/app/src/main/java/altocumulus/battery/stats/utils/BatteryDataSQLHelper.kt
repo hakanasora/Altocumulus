@@ -7,7 +7,11 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.os.BatteryManager
 import android.os.SystemClock
+import android.util.AtomicFile
 import androidx.core.database.sqlite.transaction
+import java.io.File
+import java.io.FileNotFoundException
+import java.util.UUID
 
 class BatteryDataSQLHelper(context: Context) :
     SQLiteOpenHelper(context, "battery_data.db", null, DATABASE_VERSION) {
@@ -32,6 +36,23 @@ class BatteryDataSQLHelper(context: Context) :
     private val sessionIndexTableName = "HistorySessionIndex"
     private val healthIndexTableName = "BatteryHealthIndex"
     private val indexMetaTableName = "HistoryIndexMeta"
+    private val retentionOwner by lazy {
+        val marker = AtomicFile(File(appContext.noBackupFilesDir, "battery-retention-owner"))
+        try {
+            marker.readFully().decodeToString()
+        } catch (_: FileNotFoundException) {
+            val owner = UUID.randomUUID().toString()
+            val stream = marker.startWrite()
+            try {
+                stream.write(owner.encodeToByteArray())
+                marker.finishWrite(stream)
+            } catch (e: Exception) {
+                marker.failWrite(stream)
+                throw e
+            }
+            owner
+        }
+    }
     private val columns = arrayOf("timestamp", "packageName", "batteryStatus", "batteryPercentage",
         "batteryPower", "batteryTemperature", "networkType", "powerConnected", "powerEvent",
         "captureId", "pluggedType", "sampleId", "elapsedRealtimeMs", "bootCount")
@@ -192,30 +213,47 @@ class BatteryDataSQLHelper(context: Context) :
         )
     }
 
-    fun optimize() {
+    private fun retentionSampleFloor(database: SQLiteDatabase): Long {
+        val owner = retentionOwner
+        database.execSQL(
+            "CREATE TABLE IF NOT EXISTS RetentionOwner (" +
+                "id INTEGER PRIMARY KEY CHECK (id = 1), owner TEXT NOT NULL, sampleFloor INTEGER NOT NULL)"
+        )
+        database.rawQuery("SELECT owner, sampleFloor FROM RetentionOwner WHERE id = 1", null).use { cursor ->
+            if (cursor.moveToFirst() && cursor.getString(0) == owner) return cursor.getLong(1)
+        }
+        val sampleFloor = database.rawQuery("SELECT COALESCE(MAX(sampleId), 0) FROM $tableName", null).use {
+            it.moveToFirst()
+            it.getLong(0)
+        }
+        database.execSQL("INSERT OR REPLACE INTO RetentionOwner VALUES (1, ?, ?)", arrayOf<Any>(owner, sampleFloor))
+        return sampleFloor
+    }
+
+    fun optimize(): Boolean {
+        var removedSamples = false
         try {
             val dataBase = writableDatabase
             val bootCount = currentBootCount(appContext)
             if (bootCount != null) {
                 val elapsedMs = SystemClock.elapsedRealtime()
-                dataBase.transaction {
+                removedSamples = dataBase.transaction {
+                    val sampleFloor = retentionSampleFloor(this)
                     val cutoff = historyRetentionCutoff(bootCount, elapsedMs) ?: rawQuery(
                         "SELECT bootCount, MAX(elapsedRealtimeMs) FROM $tableName " +
-                            "WHERE bootCount < ? AND elapsedRealtimeMs > 0 GROUP BY bootCount ORDER BY bootCount DESC",
-                        arrayOf(bootCount.toString())
+                            "WHERE sampleId > ? AND bootCount < ? AND elapsedRealtimeMs > 0 GROUP BY bootCount ORDER BY bootCount DESC",
+                        arrayOf(sampleFloor.toString(), bootCount.toString())
                     ).use { cursor ->
                         val observedOlderBootElapsedTimes = sequence {
                             while (cursor.moveToNext()) yield(cursor.getInt(0) to cursor.getLong(1))
                         }
                         historyRetentionCutoff(bootCount, elapsedMs, observedOlderBootElapsedTimes)
-                    } ?: return@transaction
+                    } ?: return@transaction false
 
-                    val expired = "bootCount < ? OR (bootCount = ? AND elapsedRealtimeMs < ?)"
-                    val args = arrayOf(cutoff.bootCount.toString(), cutoff.bootCount.toString(), cutoff.elapsedMs.toString())
-                    val lastExpired = rawQuery("SELECT MAX(sampleId) FROM $tableName WHERE $expired", args).use { cursor ->
-                        if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else return@transaction
-                    }
-                    delete(tableName, "($expired) OR (bootCount IS NULL AND sampleId < ?)", args + lastExpired.toString())
+                    val expired = "sampleId > ? AND (bootCount < ? OR (bootCount = ? AND elapsedRealtimeMs < ?))"
+                    val args = arrayOf(sampleFloor.toString(), cutoff.bootCount.toString(),
+                        cutoff.bootCount.toString(), cutoff.elapsedMs.toString())
+                    if (delete(tableName, expired, args) == 0) return@transaction false
 
                     val expiredSession = "NOT EXISTS (SELECT 1 FROM $tableName WHERE sampleId = $sessionIndexTableName.firstSampleId) OR " +
                         "NOT EXISTS (SELECT 1 FROM $tableName WHERE sampleId = $sessionIndexTableName.endpointSampleId)"
@@ -232,6 +270,8 @@ class BatteryDataSQLHelper(context: Context) :
                     delete(healthIndexTableName,
                         "NOT EXISTS (SELECT 1 FROM $tableName WHERE sampleId = $healthIndexTableName.startSampleId) OR " +
                             "NOT EXISTS (SELECT 1 FROM $tableName WHERE sampleId = $healthIndexTableName.endSampleId)", null)
+                    delete(indexMetaTableName, null, null)
+                    true
                 }
             }
             syncDerivedIndex(dataBase)
@@ -241,6 +281,7 @@ class BatteryDataSQLHelper(context: Context) :
         } catch (e: Exception) {
             e.printStackTrace()
         }
+        return removedSamples
     }
 
     fun insert(item: BatteryStatsItem): BatteryStatsItem? {
@@ -481,6 +522,13 @@ class BatteryDataSQLHelper(context: Context) :
             )
             val meta = readIndexMeta(database)
             val fullRebuild = meta == null || meta.schemaVersion != INDEX_SCHEMA_VERSION
+            if (!fullRebuild) {
+                val latestSampleId = rawQuery("SELECT COALESCE(MAX(sampleId), 0) FROM $tableName", null).use {
+                    it.moveToFirst()
+                    it.getLong(0)
+                }
+                if (latestSampleId == meta.lastProcessedSampleId) return@transaction
+            }
             if (fullRebuild) {
                 delete(sessionIndexTableName, null, null)
                 delete(healthIndexTableName, null, null)
@@ -696,40 +744,42 @@ class BatteryDataSQLHelper(context: Context) :
             while (cursor.moveToNext()) captureIds.add(cursor.getLong(0))
         }
         for (captureId in captureIds) {
-            val rows = mutableListOf<BatteryStatsItem>()
-            var nextId = 0L
+            var lastElapsed: Long? = null
+            var lastSampleId = 0L
             while (true) {
                 var count = 0
+                val elapsed = lastElapsed
+                val selection = "captureId = ? AND elapsedRealtimeMs IS NOT NULL" +
+                    if (elapsed == null) "" else " AND (elapsedRealtimeMs, sampleId) > (?, ?)"
+                val args = if (elapsed == null) arrayOf(captureId.toString())
+                    else arrayOf(captureId.toString(), elapsed.toString(), lastSampleId.toString())
                 database.query(
                     tableName,
                     columns,
-                    "captureId = ? AND elapsedRealtimeMs IS NOT NULL AND sampleId >= ?",
-                    arrayOf(captureId.toString(), nextId.toString()),
+                    selection,
+                    args,
                     null,
                     null,
-                    "sampleId ASC",
+                    "elapsedRealtimeMs ASC, sampleId ASC",
                     INDEX_SCAN_CHUNK_SIZE.toString()
                 ).use { cursor ->
                     while (cursor.moveToNext()) {
                         count++
                         val item = cursor.toRecord()
-                        nextId = item.sampleId + 1
+                        lastElapsed = item.elapsedRealtimeMs
+                        lastSampleId = item.sampleId
                         if (item.sampleId > maxSampleId) maxSampleId = item.sampleId
-                        rows.add(item)
+                        sessionScanner.accept(item.toHistorySample())?.let { emitted ->
+                            bindSessionInsert(sessionStmt, emitted.indexed)
+                            sessionStmt.executeInsert()
+                        }
+                        healthScanner.accept(item)?.let { segment ->
+                            bindHealthInsert(healthStmt, segment)
+                            healthStmt.executeInsert()
+                        }
                     }
                 }
                 if (count < INDEX_SCAN_CHUNK_SIZE) break
-            }
-            rows.sortWith(compareBy<BatteryStatsItem> { it.elapsedRealtimeMs }.thenBy { it.sampleId })
-            for (item in rows) {
-                sessionScanner.accept(item.toHistorySample())?.let { emitted ->
-                    bindSessionInsert(sessionStmt, emitted.indexed)
-                    sessionStmt.executeInsert()
-                }
-                healthScanner.accept(item)?.let { segment ->
-                    bindHealthInsert(healthStmt, segment)
-                    healthStmt.executeInsert()
-                }
             }
         }
 
