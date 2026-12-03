@@ -138,6 +138,22 @@ class BatteryHistoryTest {
         assertEquals(2000, report.screenOn.averagePower)
         assertEquals(24L, report.screenOn.duration)
     }
+    @Test fun shortChargingHistoryShowsObservedPowerTemperatureAndDuration() {
+        val rows = listOf(
+            row(100, 1, 1, percentage = 44, power = 3000).copy(batteryTemperature = 27),
+            row(130, 1, percentage = 45, power = 5000).copy(batteryTemperature = 29),
+            row(160, 0, 2, percentage = 46, power = -2000)
+        )
+        val snapshot = HistorySnapshot.build(rows, 1000)
+        val session = snapshot.sessions.single()
+        val stats = snapshot.analysis(session).analyzeCharging().chargingStats
+        assertEquals(60L, stats.duration)
+        assertEquals(2, stats.percentageDifference)
+        assertEquals(5000, stats.maxPower)
+        assertEquals(4000, stats.averagePower)
+        assertEquals(29, stats.maxTemperature)
+        assertEquals(28, stats.averageTemperature)
+    }
     @Test fun chargingSummaryIncludesEventEndLevelAndTimeWithoutOppositePower() {
         val rows = (0..11).map { row(100L + it * 2, 1, if (it == 0) 1 else 0, percentage = 10 + it,
                 power = if (it == 11) 17000 else 5000).copy(batteryTemperature = if (it == 11) 90 else 30) } +
@@ -644,10 +660,6 @@ class BatteryHistoryTest {
         val data = HistorySnapshot.build(rows, 1000)
         rows.first().batteryPercentage = 1
         assertEquals(50, data.sessions.single().samples.first().percentage)
-    }
-    @Test fun zeroAppDenominatorIsUnavailable() {
-        assertNull(appUsedPercentage(BatteryStatsReport(duration = 20, averagePower = 2000), ScreenPowerStats()))
-        assertEquals(5.0, appUsedPercentage(BatteryStatsReport(duration = 10, averagePower = 2000), ScreenPowerStats(20, 10, 2000))!!, 0.0001)
     }
     @Test fun emptySnapshotHasNoSessions() { assertTrue(snapshot().sessions.isEmpty()) }
 

@@ -676,7 +676,7 @@ class BatteryStatsRecordAnalysis private constructor(
 
     private fun calculateChargingStats(): BatteryStatsReport {
         val samples = selectedChargingRecords
-        if (samples.size <= 10) return BatteryStatsReport()
+        if (samples.isEmpty() || !historical && samples.size <= 10) return BatteryStatsReport()
 
         val first = samples.first()
         val last = chargingEndpoint ?: samples.last()

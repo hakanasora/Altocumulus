@@ -127,8 +127,8 @@ class _ChargingProcessPageState extends State<ChargingProcessPage> {
         stats.temperatureDataPoints.length >= 2;
 
     return [
-      ChargingStatsGrid(stats: stats),
       if (hasLevelCurve) ...[
+        ChargingStatsGrid(stats: stats),
         const SizedBox(height: 12),
         Card(
           inert: true,
