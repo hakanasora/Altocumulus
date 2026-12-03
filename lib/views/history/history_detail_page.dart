@@ -282,12 +282,24 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
     final chargingAnalysis = detail.chargingAnalysis;
     if (chargingAnalysis != null) {
       final stats = chargingAnalysis.chargingStats;
+      final averagePower = stats.averagePower;
       final hasChargingCurves =
           stats.powerDataPoints.length >= 2 ||
           stats.temperatureDataPoints.length >= 2;
       items.addAll([
         const SizedBox(height: 12),
-        ChargingStatsGrid(stats: stats),
+        if (stats.percentageDataPoints.isNotEmpty)
+          ChargingStatsGrid(
+            stats: stats,
+            durationLabel: stats.duration == detail.duration
+                ? '充电时长'
+                : '已采样时长',
+          )
+        else
+          const SectionMessageCard(
+            title: '样本数量不足，无法统计充电数据',
+            glyph: AppGlyphs.info,
+          ),
         if (hasChargingCurves) ...[
           const SizedBox(height: 12),
           Card(
@@ -306,6 +318,8 @@ class _HistoryDetailPageState extends State<HistoryDetailPage> {
                 MultiLineChart(
                   series0: stats.powerDataPoints,
                   series1: stats.temperatureDataPoints,
+                  average0: averagePower == null ? null : averagePower / 1000,
+                  average1: stats.averageTemperature.toDouble(),
                   line0Color: AppSemanticColors.accentBlue(colorScheme),
                   line1Color: AppSemanticColors.accentSecondarySeries(
                     colorScheme,

@@ -50,25 +50,8 @@ String batteryStatusLabel(int status) => switch (status) {
 bool isChargingBatteryStatus(int status) =>
     status == batteryStatusCharging || status == batteryStatusFull;
 
-String appUsagePercentText(
-  int? appAveragePower,
-  int appDuration,
-  int? screenOnAveragePower,
-  int screenOnDuration,
-  int screenOnUsedPercentage,
-) {
-  if (appAveragePower == null || screenOnAveragePower == null) {
-    return '暂无有效数据';
-  }
-  final denominator = screenOnAveragePower.toDouble() * screenOnDuration;
-  if (denominator <= 0) {
-    return '暂无有效数据';
-  }
-  final used =
-      appAveragePower.toDouble() *
-      appDuration /
-      denominator *
-      screenOnUsedPercentage;
+String appUsagePercentText(double? used) {
+  if (used == null) return '暂无有效数据';
   if (used < 1) {
     return '<1%';
   }

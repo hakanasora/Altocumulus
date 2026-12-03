@@ -359,7 +359,7 @@ data class ChartPointDto (
 /** Generated class from Pigeon that represents data sent in messages. */
 data class BatteryStatsReportDto (
   val duration: Long,
-  val percentageDifference: Long,
+  val percentageDifference: Long? = null,
   val averagePower: Long? = null,
   val maxPower: Long? = null,
   val averageTemperature: Long,
@@ -372,7 +372,7 @@ data class BatteryStatsReportDto (
   companion object {
     fun fromList(pigeonVar_list: List<Any?>): BatteryStatsReportDto {
       val duration = pigeonVar_list[0] as Long
-      val percentageDifference = pigeonVar_list[1] as Long
+      val percentageDifference = pigeonVar_list[1] as Long?
       val averagePower = pigeonVar_list[2] as Long?
       val maxPower = pigeonVar_list[3] as Long?
       val averageTemperature = pigeonVar_list[4] as Long
@@ -475,6 +475,7 @@ data class AppUsageEntryDto (
   val packageName: String,
   val displayName: String,
   val iconPath: String? = null,
+  val usedPercentage: Double? = null,
   val report: BatteryStatsReportDto
 )
  {
@@ -483,8 +484,9 @@ data class AppUsageEntryDto (
       val packageName = pigeonVar_list[0] as String
       val displayName = pigeonVar_list[1] as String
       val iconPath = pigeonVar_list[2] as String?
-      val report = pigeonVar_list[3] as BatteryStatsReportDto
-      return AppUsageEntryDto(packageName, displayName, iconPath, report)
+      val usedPercentage = pigeonVar_list[3] as Double?
+      val report = pigeonVar_list[4] as BatteryStatsReportDto
+      return AppUsageEntryDto(packageName, displayName, iconPath, usedPercentage, report)
     }
   }
   fun toList(): List<Any?> {
@@ -492,6 +494,7 @@ data class AppUsageEntryDto (
       packageName,
       displayName,
       iconPath,
+      usedPercentage,
       report,
     )
   }
@@ -503,7 +506,7 @@ data class AppUsageEntryDto (
       return true
     }
     val other = other as AppUsageEntryDto
-    return AltocumulusApiPigeonUtils.deepEquals(this.packageName, other.packageName) && AltocumulusApiPigeonUtils.deepEquals(this.displayName, other.displayName) && AltocumulusApiPigeonUtils.deepEquals(this.iconPath, other.iconPath) && AltocumulusApiPigeonUtils.deepEquals(this.report, other.report)
+    return AltocumulusApiPigeonUtils.deepEquals(this.packageName, other.packageName) && AltocumulusApiPigeonUtils.deepEquals(this.displayName, other.displayName) && AltocumulusApiPigeonUtils.deepEquals(this.iconPath, other.iconPath) && AltocumulusApiPigeonUtils.deepEquals(this.usedPercentage, other.usedPercentage) && AltocumulusApiPigeonUtils.deepEquals(this.report, other.report)
   }
 
   override fun hashCode(): Int {
@@ -511,11 +514,12 @@ data class AppUsageEntryDto (
     result = 31 * result + AltocumulusApiPigeonUtils.deepHash(this.packageName)
     result = 31 * result + AltocumulusApiPigeonUtils.deepHash(this.displayName)
     result = 31 * result + AltocumulusApiPigeonUtils.deepHash(this.iconPath)
+    result = 31 * result + AltocumulusApiPigeonUtils.deepHash(this.usedPercentage)
     result = 31 * result + AltocumulusApiPigeonUtils.deepHash(this.report)
     return result
   }
   override fun toString(): String {
-    return "AppUsageEntryDto(packageName=$packageName, displayName=$displayName, iconPath=$iconPath, report=$report)"
+    return "AppUsageEntryDto(packageName=$packageName, displayName=$displayName, iconPath=$iconPath, usedPercentage=$usedPercentage, report=$report)"
   }
 }
 

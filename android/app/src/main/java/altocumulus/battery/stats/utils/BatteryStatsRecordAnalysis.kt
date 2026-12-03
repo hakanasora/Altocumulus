@@ -173,14 +173,15 @@ private fun BatteryStatsItem.measuredDischargePower(): Int? =
 
 data class BatteryStatsReport(
     var duration: Long = 0L,
-    var percentageDifference: Int = 0,
+    var percentageDifference: Int? = 0,
     var averagePower: Int? = 0,
     var maxPower: Int? = 0,
     var averageTemperature: Int = 0,
     var maxTemperature: Int = 0,
     var percentageDataPoints: DataPointList = listOf(),
     var powerDataPoints: DataPointList = listOf(),
-    var temperatureDataPoints: DataPointList = listOf()
+    var temperatureDataPoints: DataPointList = listOf(),
+    var observedEnergy: Double? = null
 )
 
 data class BatteryUsageReport(
@@ -192,14 +193,21 @@ data class BatteryUsageReport(
 data class ScreenPowerStats(
     val duration: Long = 0L,
     val usedPercentage: Int = 0,
-    val averagePower: Int? = 0
+    val averagePower: Int? = 0,
+    val observedEnergy: Double? = null
 )
 
 data class PowerConsumptionReport(
     val screenOn: ScreenPowerStats = ScreenPowerStats(),
     val screenOff: ScreenPowerStats = ScreenPowerStats(),
     val appStats: Map<String, BatteryStatsReport> = mapOf()
-)
+) {
+    internal fun appUsagePercentage(app: BatteryStatsReport): Double? {
+        val total = screenOn.observedEnergy?.takeIf { it > 0 } ?: return null
+        val appEnergy = app.observedEnergy ?: return null
+        return appEnergy / total * screenOn.usedPercentage
+    }
+}
 
 data class ChargingAnalysisReport(
     val chargingStats: BatteryStatsReport = BatteryStatsReport(),
@@ -447,7 +455,9 @@ class BatteryStatsRecordAnalysis private constructor(
     private fun getIntervalDuration(
         currentRecord: BatteryStatsItem,
         nextRecord: BatteryStatsItem
-    ): Long = if (currentRecord.isInContinuousRunWith(nextRecord)) {
+    ): Long = if (currentRecord.batteryPercentage in 0..100 && nextRecord.batteryPercentage in 0..100 &&
+        currentRecord.isInContinuousRunWith(nextRecord)
+    ) {
         nextRecord.secondsSince(currentRecord)
     } else 0L
 
@@ -507,7 +517,8 @@ class BatteryStatsRecordAnalysis private constructor(
             screenOn = ScreenPowerStats(
                 duration = screenOnDuration,
                 usedPercentage = totalUsedPercentage - roundedScreenOffUsedPercentage,
-                averagePower = screenOnAveragePower
+                averagePower = screenOnAveragePower,
+                observedEnergy = screenOnEnergy.takeIf { measuredScreenOnDuration > 0 }
             ),
             screenOff = ScreenPowerStats(
                 duration = screenOffDuration,
@@ -612,7 +623,8 @@ class BatteryStatsRecordAnalysis private constructor(
                 maxTemperature = maxTemperature,
                 percentageDataPoints = levels,
                 powerDataPoints = powers,
-                temperatureDataPoints = temperatures
+                temperatureDataPoints = temperatures,
+                observedEnergy = powerSeconds.takeIf { measuredPowerDuration > 0 }
             )
         }
     }
@@ -656,7 +668,9 @@ class BatteryStatsRecordAnalysis private constructor(
             val charging = sample.isChargingSample()
             hasChargingSample = hasChargingSample || charging
             val next = samples.getOrNull(index + 1) ?: endpoint ?: continue
-            if (!sample.isInContinuousRunWith(next)) continue
+            if (sample.batteryPercentage !in 0..100 || next.batteryPercentage !in 0..100 ||
+                !sample.isInContinuousRunWith(next)
+            ) continue
             val interval = next.millisSince(sample)
             observedDuration += interval
             val power = sample.measuredPower
@@ -677,6 +691,8 @@ class BatteryStatsRecordAnalysis private constructor(
     private fun calculateChargingStats(): BatteryStatsReport {
         val samples = selectedChargingRecords
         if (samples.isEmpty() || !historical && samples.size <= 10) return BatteryStatsReport()
+        val measuredSamples = samples.filter { it.batteryPercentage in 0..100 }
+        if (measuredSamples.isEmpty()) return BatteryStatsReport()
 
         val first = samples.first()
         val last = chargingEndpoint ?: samples.last()
@@ -688,12 +704,14 @@ class BatteryStatsRecordAnalysis private constructor(
         val measurements = measureCharging(samples, chargingEndpoint) { sample, observedDuration ->
             val plottedTime = if (historical) observedDuration else sample.millisSince(first)
             val chartTime = plottedTime / 1000f
-            if (previous?.isInContinuousRunWith(sample) == false) {
+            val knownLevel = sample.batteryPercentage in 0..100
+            if (!knownLevel || previous?.isInContinuousRunWith(sample) == false) {
                 levels.markGap(chartTime)
                 powers.markGap(chartTime)
                 temperatures.markGap(chartTime)
             }
             previous = sample
+            if (!knownLevel) return@measureCharging
             levels.add(chartTime to sample.batteryPercentage.toFloat())
             val power = sample.measuredPower?.coerceAtLeast(0)
             if (power != null) {
@@ -705,18 +723,20 @@ class BatteryStatsRecordAnalysis private constructor(
             temperatures.add(chartTime to sample.batteryTemperature.toFloat())
 
         }
-        if (chargingEndpoint != null) {
+        if (chargingEndpoint != null && last.batteryPercentage in 0..100) {
             val chartTime = measurements.durationMs / 1000f
             if (!samples.last().isInContinuousRunWith(last)) levels.markGap(chartTime)
             levels.add(chartTime to last.batteryPercentage.toFloat())
         }
         return BatteryStatsReport(
             duration = measurements.durationMs / 1000,
-            percentageDifference = last.batteryPercentage - first.batteryPercentage,
+            percentageDifference = if (first.batteryPercentage in 0..100 && last.batteryPercentage in 0..100) {
+                last.batteryPercentage - first.batteryPercentage
+            } else null,
             averagePower = measurements.averagePower,
             maxPower = maxPower,
-            averageTemperature = samples.map { it.batteryTemperature }.average().toInt(),
-            maxTemperature = samples.maxOf { it.batteryTemperature },
+            averageTemperature = measuredSamples.map { it.batteryTemperature }.average().toInt(),
+            maxTemperature = measuredSamples.maxOf { it.batteryTemperature },
             percentageDataPoints = levels,
             powerDataPoints = powers,
             temperatureDataPoints = temperatures

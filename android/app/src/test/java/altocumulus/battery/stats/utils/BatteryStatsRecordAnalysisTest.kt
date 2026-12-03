@@ -7,6 +7,31 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BatteryStatsRecordAnalysisTest {
+    @Test fun missingAppPowerCannotInflateAttributedBatteryUse() {
+        val now = GetTimeStamp()
+        val rows = (0..30).map { index ->
+            val appA = index < 15
+            BatteryStatsItem(
+                timestamp = now - 60 + index * 2,
+                packageName = if (appA) "appA" else "appB",
+                batteryStatus = BatteryManager.BATTERY_STATUS_DISCHARGING,
+                batteryPercentage = 80 - index / 10,
+                batteryPower = when {
+                    !appA -> -100
+                    index == 0 -> -1000
+                    else -> UNAVAILABLE_POWER_MW
+                },
+                powerConnected = 0
+            )
+        }
+        val report = BatteryStatsRecordAnalysis(rows).analyzePowerConsumption(5000)
+        val a = report.appStats.getValue("appA")
+        val b = report.appStats.getValue("appB")
+        assertEquals(2000.0, a.observedEnergy!!, 0.01)
+        assertEquals(3000.0, b.observedEnergy!!, 0.01)
+        assertEquals(1.2, report.appUsagePercentage(a)!!, 0.01)
+        assertEquals(1.8, report.appUsagePercentage(b)!!, 0.01)
+    }
     @Test fun screenAndAppEnergyUseTheSameObservedIntervals() {
         val now = GetTimeStamp()
         val rows = (0..12).map { index ->

@@ -367,9 +367,9 @@ class _M2FakeRepository extends AltocumulusRepository {
 
 void main() {
   test('app usage estimate requires measured power and a nonzero window', () {
-    expect(appUsagePercentText(2000, 20, 0, 0, 0), '暂无有效数据');
-    expect(appUsagePercentText(null, 10, 2000, 20, 10), '暂无有效数据');
-    expect(appUsagePercentText(2000, 10, 2000, 20, 10), '5%');
+    expect(appUsagePercentText(null), '暂无有效数据');
+    expect(appUsagePercentText(0.5), '<1%');
+    expect(appUsagePercentText(5.0), '5%');
   });
 
   testWidgets(

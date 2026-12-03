@@ -122,9 +122,12 @@ class BackgroundService : AccessibilityService() {
                 capture.lastPowerEdgeSequence = sequence
             }
             capture.pendingPowerEdge?.let { finishPowerObservation(capture, it, null) }
-            val pending = PowerObservation(edge, ObservationTime(), sequence)
-            capture.pendingPowerEdge = pending
-            val matchingTelemetry = lastBatteryBroadcast?.takeIf(pending::accepts)
+            val pending = synchronized(capture) {
+                PowerObservation(edge, ObservationTime(), sequence).also { capture.pendingPowerEdge = it }
+            }
+            val matchingTelemetry = lastBatteryBroadcast?.takeIf {
+                sequence != null && it.batterySequence() == sequence && pending.accepts(it)
+            }
             if (matchingTelemetry != null) {
                 finishPowerObservation(capture, pending, matchingTelemetry)
             } else {
@@ -170,8 +173,10 @@ class BackgroundService : AccessibilityService() {
             lastBatteryBroadcast = BatteryStatsProvider.getBatteryChangedIntent(applicationContext)
         }
         periodic = sampler.scheduleWithFixedDelay({
-            if (activeCapture === capture && capture.pendingPowerEdge == null) {
-                val time = ObservationTime()
+            val time = synchronized(capture) {
+                if (activeCapture === capture && capture.pendingPowerEdge == null) ObservationTime() else null
+            }
+            if (time != null) {
                 addRecordItem(capture, time, batteryIntent = BatteryStatsProvider.getBatteryChangedIntent(applicationContext))
             }
         }, 0L, RECORD_INTERVAL_SCREEN_ON_MS, TimeUnit.MILLISECONDS)

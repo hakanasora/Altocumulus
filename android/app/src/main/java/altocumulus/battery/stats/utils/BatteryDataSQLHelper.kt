@@ -14,7 +14,7 @@ class BatteryDataSQLHelper(context: Context) :
 
     companion object {
         private const val DATABASE_VERSION = 5
-        private const val INDEX_SCHEMA_VERSION = 8
+        private const val INDEX_SCHEMA_VERSION = 9
         private const val ACTIVE_CHARGING_PAGE_SIZE = 256
         private const val BACKWARD_PAGE_SIZE = 512
         private const val INDEX_SCAN_CHUNK_SIZE = 4096

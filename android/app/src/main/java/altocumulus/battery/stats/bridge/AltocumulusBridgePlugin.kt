@@ -598,8 +598,7 @@ internal class AltocumulusBridgePlugin(
 
     private suspend fun toPowerConsumptionDto(report: PowerConsumptionReport): PowerConsumptionAnalysisDto {
         val sorted = report.appStats.entries
-            .filter { it.key != "standby" }
-            .sortedByDescending { (it.value.averagePower?.toLong() ?: 0L) * it.value.duration }
+            .sortedByDescending { it.value.observedEnergy ?: -1.0 }
         val entries = sorted.map { entry ->
             scope.async {
                 val meta = iconCache.resolveAppMeta(entry.key)
@@ -607,6 +606,7 @@ internal class AltocumulusBridgePlugin(
                     packageName = entry.key,
                     displayName = meta.displayName,
                     iconPath = meta.iconPath,
+                    usedPercentage = report.appUsagePercentage(entry.value),
                     report = toReportDto(entry.value)
                 )
             }
@@ -654,7 +654,7 @@ internal class AltocumulusBridgePlugin(
     private fun toReportDto(report: BatteryStatsReport): BatteryStatsReportDto =
         BatteryStatsReportDto(
             duration = report.duration,
-            percentageDifference = report.percentageDifference.toLong(),
+            percentageDifference = report.percentageDifference?.toLong(),
             averagePower = report.averagePower?.toLong(),
             maxPower = report.maxPower?.toLong(),
             averageTemperature = report.averageTemperature.toLong(),

@@ -210,7 +210,7 @@ class ChartPointDto {
 class BatteryStatsReportDto {
   BatteryStatsReportDto({
     required this.duration,
-    required this.percentageDifference,
+    this.percentageDifference,
     this.averagePower,
     this.maxPower,
     required this.averageTemperature,
@@ -222,7 +222,7 @@ class BatteryStatsReportDto {
 
   int duration;
 
-  int percentageDifference;
+  int? percentageDifference;
 
   int? averagePower;
 
@@ -259,7 +259,7 @@ class BatteryStatsReportDto {
     result as List<Object?>;
     return BatteryStatsReportDto(
       duration: result[0]! as int,
-      percentageDifference: result[1]! as int,
+      percentageDifference: result[1] as int?,
       averagePower: result[2] as int?,
       maxPower: result[3] as int?,
       averageTemperature: result[4]! as int,
@@ -352,6 +352,7 @@ class AppUsageEntryDto {
     required this.packageName,
     required this.displayName,
     this.iconPath,
+    this.usedPercentage,
     required this.report,
   });
 
@@ -361,6 +362,8 @@ class AppUsageEntryDto {
 
   String? iconPath;
 
+  double? usedPercentage;
+
   BatteryStatsReportDto report;
 
   List<Object?> _toList() {
@@ -368,6 +371,7 @@ class AppUsageEntryDto {
       packageName,
       displayName,
       iconPath,
+      usedPercentage,
       report,
     ];
   }
@@ -381,7 +385,8 @@ class AppUsageEntryDto {
       packageName: result[0]! as String,
       displayName: result[1]! as String,
       iconPath: result[2] as String?,
-      report: result[3]! as BatteryStatsReportDto,
+      usedPercentage: result[3] as double?,
+      report: result[4]! as BatteryStatsReportDto,
     );
   }
 
@@ -394,7 +399,7 @@ class AppUsageEntryDto {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(packageName, other.packageName) && _deepEquals(displayName, other.displayName) && _deepEquals(iconPath, other.iconPath) && _deepEquals(report, other.report);
+    return _deepEquals(packageName, other.packageName) && _deepEquals(displayName, other.displayName) && _deepEquals(iconPath, other.iconPath) && _deepEquals(usedPercentage, other.usedPercentage) && _deepEquals(report, other.report);
   }
 
   @override
@@ -403,7 +408,7 @@ class AppUsageEntryDto {
 
   @override
   String toString() {
-    return 'AppUsageEntryDto(packageName: $packageName, displayName: $displayName, iconPath: $iconPath, report: $report)';
+    return 'AppUsageEntryDto(packageName: $packageName, displayName: $displayName, iconPath: $iconPath, usedPercentage: $usedPercentage, report: $report)';
   }
 }
 

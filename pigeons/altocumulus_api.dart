@@ -45,7 +45,7 @@ class BatteryStatsReportDto {
   });
 
   int duration;
-  int percentageDifference;
+  int? percentageDifference;
   int? averagePower;
   int? maxPower;
   int averageTemperature;
@@ -72,12 +72,14 @@ class AppUsageEntryDto {
     required this.packageName,
     required this.displayName,
     this.iconPath,
+    this.usedPercentage,
     required this.report,
   });
 
   String packageName;
   String displayName;
   String? iconPath;
+  double? usedPercentage;
   BatteryStatsReportDto report;
 }
 

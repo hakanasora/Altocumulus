@@ -93,7 +93,8 @@ class BatteryHistoryTest {
         val resumed = row(112, 1).recorded(4, 13000)
         assertTrue(snapshot(open, established, reversal, resumed, close).sessions.isEmpty())
         assertTrue(snapshot(open, established, close.copy(captureId = 2)).sessions.isEmpty())
-        assertTrue(snapshot(open, established, close.copy(batteryPercentage = -1)).sessions.isEmpty())
+        val observedEdge = snapshot(open, established, close.copy(batteryPercentage = -1)).sessions.single()
+        assertEquals(-1, observedEdge.summary.lastPercentage)
     }
 
     @Test fun migratedRowsPreserveLegacyRefsAndDeletionKeysAlongsideUtcRows() {
@@ -153,6 +154,28 @@ class BatteryHistoryTest {
         assertEquals(4000, stats.averagePower)
         assertEquals(29, stats.maxTemperature)
         assertEquals(28, stats.averageTemperature)
+    }
+    @Test fun confirmedEdgeWithNoLevelPreservesBothPhysicalSessions() {
+        val observations = listOf(
+            row(100, 1, 1, percentage = 44, power = 3000),
+            row(110, 1, percentage = 45, power = 4000),
+            row(120, 0, 2, percentage = -1, power = UNAVAILABLE_POWER_MW),
+            row(130, 0, percentage = 45),
+            row(140, 1, 1, percentage = 44)
+        ).mapIndexed { index, item ->
+            item.copy(elapsedRealtimeMs = item.timestamp * 1000, sampleId = index + 1L)
+        }
+        val snapshot = HistorySnapshot.build(observations, 1000)
+        assertEquals(listOf(SessionKind.CHARGING, SessionKind.DISCHARGING), snapshot.sessions.map { it.ref.kind })
+        val charge = snapshot.sessions.first()
+        assertEquals(20L, charge.duration)
+        assertEquals(-1, charge.summary.lastPercentage)
+        assertEquals(-1, snapshot.sessions.last().summary.firstPercentage)
+        assertTrue(HistoryFilterSpec(HistoryFilterTier.EXTENDED).matches(charge.summary))
+        val stats = snapshot.analysis(charge).analyzeCharging().chargingStats
+        assertEquals(10L, stats.duration)
+        assertEquals(3500, stats.averagePower)
+        assertNull(stats.percentageDifference)
     }
     @Test fun chargingSummaryIncludesEventEndLevelAndTimeWithoutOppositePower() {
         val rows = (0..11).map { row(100L + it * 2, 1, if (it == 0) 1 else 0, percentage = 10 + it,

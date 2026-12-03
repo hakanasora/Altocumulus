@@ -57,23 +57,31 @@ class PowerStatsGrid extends StatelessWidget {
 }
 
 class ChargingStatsGrid extends StatelessWidget {
-  const ChargingStatsGrid({super.key, required this.stats});
+  const ChargingStatsGrid({
+    super.key,
+    required this.stats,
+    this.durationLabel = '充电时长',
+  });
 
   final BatteryStatsReportDto stats;
+  final String durationLabel;
 
   @override
   Widget build(BuildContext context) {
     final preciseCurrent = PreciseCurrentScope.of(context);
     final pctDiff = stats.percentageDifference;
-    final pctLabel = switch (pctDiff) {
+    final pctLabel = switch (pctDiff ?? 0) {
       < 0 => '电量回落',
       > 0 => '充入电量',
       _ => '电量净变化',
     };
     return _StatGridCard(
       items: [
-        StatGridItem(label: '充电时长', value: formatDuration(stats.duration)),
-        StatGridItem(label: pctLabel, value: '${pctDiff.abs()}%'),
+        StatGridItem(label: durationLabel, value: formatDuration(stats.duration)),
+        StatGridItem(
+          label: pctLabel,
+          value: pctDiff == null ? '—' : '${pctDiff.abs()}%',
+        ),
         StatGridItem(
           label: '最高充入功率',
           value: formatPower(stats.maxPower, preciseCurrent: preciseCurrent),
@@ -300,7 +308,6 @@ class AppUsageSliverSection extends StatelessWidget {
       itemBuilder: (entry) => AppUsageTile(
         key: ValueKey(entry.packageName),
         entry: entry,
-        screenOn: analysis.screenOn,
         resolvedIconPath: resolvedIconPaths[entry.packageName],
       ),
     );
@@ -311,12 +318,10 @@ class AppUsageTile extends StatefulWidget {
   const AppUsageTile({
     super.key,
     required this.entry,
-    required this.screenOn,
     this.resolvedIconPath,
   });
 
   final AppUsageEntryDto entry;
-  final ScreenPowerStatsDto screenOn;
   final String? resolvedIconPath;
 
   @override
@@ -332,18 +337,13 @@ class _AppUsageTileState extends State<AppUsageTile> {
     final entry = widget.entry;
     final report = entry.report;
     final preciseCurrent = PreciseCurrentScope.of(context);
+    final averagePowerMw = report.averagePower;
     final averagePower = formatPower(
-      report.averagePower,
+      averagePowerMw,
       preciseCurrent: preciseCurrent,
     );
     final iconPath = widget.resolvedIconPath ?? entry.iconPath;
-    final usagePercent = appUsagePercentText(
-      report.averagePower,
-      report.duration,
-      widget.screenOn.averagePower,
-      widget.screenOn.duration,
-      widget.screenOn.usedPercentage,
-    );
+    final usagePercent = appUsagePercentText(entry.usedPercentage);
 
     return Semantics(
       expanded: _expanded,
@@ -410,6 +410,10 @@ class _AppUsageTileState extends State<AppUsageTile> {
                           MultiLineChart(
                             series0: report.powerDataPoints,
                             series1: report.temperatureDataPoints,
+                            average0: averagePowerMw == null
+                                ? null
+                                : averagePowerMw / 1000,
+                            average1: report.averageTemperature.toDouble(),
                             line0Color: AppSemanticColors.accentBlue(
                               colorScheme,
                             ),
@@ -544,9 +548,15 @@ class HistoryLevelBadge extends StatelessWidget {
     final style = (compact ? AppTextStyle.caption1 : AppTextStyle.subheadline)
         .of(context, emphasized: true)
         .copyWith(color: fg);
+    final first = firstPercentage >= 0 && firstPercentage <= 100
+        ? '$firstPercentage%'
+        : '—';
+    final last = lastPercentage >= 0 && lastPercentage <= 100
+        ? '$lastPercentage%'
+        : '—';
 
     return Semantics(
-      label: '$firstPercentage% 到 $lastPercentage%',
+      label: '${first == '—' ? '起始电量未知' : first} 到 ${last == '—' ? '结束电量未知' : last}',
       child: ExcludeSemantics(
         child: DecoratedBox(
           decoration: BoxDecoration(
@@ -561,12 +571,12 @@ class HistoryLevelBadge extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('$firstPercentage%', style: style),
+                Text(first, style: style),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Text('→', style: style),
                 ),
-                Text('$lastPercentage%', style: style),
+                Text(last, style: style),
               ],
             ),
           ),

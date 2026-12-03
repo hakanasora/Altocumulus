@@ -63,6 +63,8 @@ class MultiLineChart extends StatelessWidget {
     super.key,
     required this.series0,
     required this.series1,
+    required this.average0,
+    required this.average1,
     required this.line0Color,
     required this.line1Color,
     required this.line0Title,
@@ -72,6 +74,8 @@ class MultiLineChart extends StatelessWidget {
 
   final List<ChartPointDto> series0;
   final List<ChartPointDto> series1;
+  final double? average0;
+  final double? average1;
   final Color line0Color;
   final Color line1Color;
   final String line0Title;
@@ -89,6 +93,8 @@ class MultiLineChart extends StatelessWidget {
           painter: _MultiLineChartPainter(
             series0: series0,
             series1: series1,
+            average0: average0,
+            average1: average1,
             line0Color: line0Color,
             line1Color: line1Color,
             labelColor: colorScheme.primary,
@@ -244,6 +250,8 @@ class _MultiLineChartPainter extends CustomPainter {
   const _MultiLineChartPainter({
     required this.series0,
     required this.series1,
+    required this.average0,
+    required this.average1,
     required this.line0Color,
     required this.line1Color,
     required this.labelColor,
@@ -253,6 +261,8 @@ class _MultiLineChartPainter extends CustomPainter {
 
   final List<ChartPointDto> series0;
   final List<ChartPointDto> series1;
+  final double? average0;
+  final double? average1;
   final Color line0Color;
   final Color line1Color;
   final Color labelColor;
@@ -269,12 +279,12 @@ class _MultiLineChartPainter extends CustomPainter {
     const double chartTop = 5;
     final double chartBottom = size.height - 25;
 
-    final tickValues0 = _computeTickValues(series0, null);
-    final tickValues1 = _computeTickValues(series1, null);
+    final tickValues0 = _computeTickValues(series0, null, minimumMax: average0);
+    final tickValues1 = _computeTickValues(series1, null, minimumMax: average1);
     final tickMax0 = tickValues0.last.toDouble();
     final tickMax1 = tickValues1.last.toDouble();
-    final avg0 = _averageY(series0);
-    final avg1 = _averageY(series1);
+    final avg0 = average0;
+    final avg1 = average1;
     final labels0 = _removeNearestTickToAverage(tickValues0, avg0);
     final labels1 = _removeNearestTickToAverage(tickValues1, avg1);
 
@@ -366,6 +376,8 @@ class _MultiLineChartPainter extends CustomPainter {
   bool shouldRepaint(_MultiLineChartPainter oldDelegate) =>
       oldDelegate.series0 != series0 ||
       oldDelegate.series1 != series1 ||
+      oldDelegate.average0 != average0 ||
+      oldDelegate.average1 != average1 ||
       oldDelegate.line0Color != line0Color ||
       oldDelegate.line1Color != line1Color ||
       oldDelegate.labelColor != labelColor ||
@@ -507,7 +519,11 @@ class _HistoryBatteryChartPainter extends CustomPainter {
       oldDelegate.colorScheme != colorScheme;
 }
 
-List<int> _computeTickValues(List<ChartPointDto> points, int? fixedMax) {
+List<int> _computeTickValues(
+  List<ChartPointDto> points,
+  int? fixedMax, {
+  double? minimumMax,
+}) {
   if (fixedMax != null && fixedMax > 0) {
     final result = <int>{};
     for (var i = 0; i <= _fixedRangeTickIntervals; i++) {
@@ -516,7 +532,7 @@ List<int> _computeTickValues(List<ChartPointDto> points, int? fixedMax) {
     return result.toList(growable: false);
   }
 
-  var maxY = 0.0;
+  var maxY = minimumMax ?? 0.0;
   for (final p in points) {
     final y = p.y;
     if (y != null && y.isFinite && y > maxY) {
@@ -542,19 +558,6 @@ List<int> _computeTickValues(List<ChartPointDto> points, int? fixedMax) {
   final stepInt = math.max(1, niceStep.toInt());
   final tickMax = math.max((maxY / stepInt).ceil() * stepInt, 1);
   return <int>[for (var v = 0; v <= tickMax; v += stepInt) v];
-}
-
-double? _averageY(List<ChartPointDto> points) {
-  var total = 0.0;
-  var count = 0;
-  for (final p in points) {
-    final y = p.y;
-    if (y != null && y.isFinite) {
-      total += y;
-      count++;
-    }
-  }
-  return count == 0 ? null : total / count;
 }
 
 List<int> _removeNearestTickToAverage(List<int> ticks, double? avg) {

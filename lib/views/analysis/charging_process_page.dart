@@ -121,6 +121,7 @@ class _ChargingProcessPageState extends State<ChargingProcessPage> {
     }
 
     final stats = data.chargingStats;
+    final averagePower = stats.averagePower;
     final hasLevelCurve = stats.percentageDataPoints.length >= 2;
     final hasCurveData =
         stats.powerDataPoints.length >= 2 ||
@@ -171,6 +172,8 @@ class _ChargingProcessPageState extends State<ChargingProcessPage> {
               MultiLineChart(
                 series0: stats.powerDataPoints,
                 series1: stats.temperatureDataPoints,
+                average0: averagePower == null ? null : averagePower / 1000,
+                average1: stats.averageTemperature.toDouble(),
                 line0Color: AppSemanticColors.accentBlue(colorScheme),
                 line1Color: AppSemanticColors.accentSecondarySeries(
                   colorScheme,

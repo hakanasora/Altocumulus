@@ -49,6 +49,7 @@ data class HistoryFilterSpec(
         ) {
             return false
         }
+        if (!session.hasBoundaryLevels) return true
         return when (tier) {
             HistoryFilterTier.OFF -> true
             HistoryFilterTier.STANDARD -> !session.isShortZeroChange
@@ -187,6 +188,8 @@ internal data class HistorySessionSummary(
     val usesUtcTime: Boolean = false,
     val deletionKey: DeletedSessionKey = ref.toDeletedKey()
 ) {
+    val hasBoundaryLevels: Boolean get() = firstPercentage in 0..100 && lastPercentage in 0..100
+
     fun isDeleted(keys: Set<DeletedSessionKey>): Boolean =
         keys.isNotEmpty() && (deletionKey in keys || ref.toDeletedKey() in keys)
 }
@@ -195,7 +198,7 @@ internal val HistorySessionSummary.chartPadding: Long
     get() = (duration / 4).coerceIn(1L, HISTORY_CHART_MAX_PADDING)
 
 internal val HistorySessionSummary.isShortZeroChange: Boolean
-    get() = firstPercentage == lastPercentage && duration < 10 * 60L
+    get() = hasBoundaryLevels && firstPercentage == lastPercentage && duration < 10 * 60L
 
 internal data class IndexedHistorySession(
     val summary: HistorySessionSummary,
@@ -236,7 +239,7 @@ internal class StreamingSessionScanner(private val collectSamples: Boolean = fal
         val usableLevel = row.elapsedRealtimeMs == null || row.percentage in 0..100
         val pending = unconfirmedPowerChange
         var emitted: EmittedSession? = null
-        if (eventState != null && row.powerConnected == eventState && usableLevel) {
+        if (eventState != null && row.powerConnected == eventState) {
             if (opening != null && connected != eventState &&
                 (pending == null || row.millisSince(pending) in 0L..POWER_BROADCAST_SETTLE_MS)
             ) {
@@ -720,6 +723,9 @@ private fun directedSessionDelta(kind: SessionKind, firstPercentage: Int, lastPe
     if (kind == SessionKind.CHARGING) lastPercentage - firstPercentage else firstPercentage - lastPercentage
 
 internal fun historySessionTitle(kind: SessionKind, firstPercentage: Int, lastPercentage: Int): String {
+    if (firstPercentage !in 0..100 || lastPercentage !in 0..100) {
+        return if (kind == SessionKind.CHARGING) "充电记录" else "放电记录"
+    }
     val delta = directedSessionDelta(kind, firstPercentage, lastPercentage)
     return when {
         delta > 0 -> if (kind == SessionKind.CHARGING) "充入 ${delta}%" else "使用 ${delta}%"
@@ -729,6 +735,7 @@ internal fun historySessionTitle(kind: SessionKind, firstPercentage: Int, lastPe
 }
 
 internal fun historySessionHeadline(kind: SessionKind, firstPercentage: Int, lastPercentage: Int): String {
+    if (firstPercentage !in 0..100 || lastPercentage !in 0..100) return "边界电量未采集"
     val delta = directedSessionDelta(kind, firstPercentage, lastPercentage)
     return when {
         delta >= 0 -> if (kind == SessionKind.CHARGING) "充入了${delta}%的电量" else "使用了${delta}%的电量"
