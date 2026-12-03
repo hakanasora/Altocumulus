@@ -523,6 +523,9 @@ class BatteryDataSQLHelper(context: Context) :
             createDerivedIndexTables(database)
             database.transaction {
             if (!tableExists(database, tableName)) return@transaction
+            database.execSQL(
+                "CREATE INDEX IF NOT EXISTS BatteryDataCaptureElapsed ON $tableName(captureId, elapsedRealtimeMs, sampleId)"
+            )
             val meta = readIndexMeta(database)
             val fullRebuild = meta == null || meta.schemaVersion != INDEX_SCHEMA_VERSION
             if (fullRebuild) {
@@ -1094,15 +1097,13 @@ class BatteryDataSQLHelper(context: Context) :
                     )
                 }
             }
-            val lastSampleId = database.rawQuery("SELECT MAX(sampleId) FROM $tableName", null).use { cursor ->
-                if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else 0L
-            }
+            val lastSampleId = readIndexMeta(database)?.lastProcessedSampleId ?: 0L
             HistorySnapshot.fromIndex(
                 indexedSessions = indexedSessions,
                 now = now,
                 legacyNow = legacyNow,
                 lastSampleId = lastSampleId,
-                loadSession = ::loadSessionForIndex,
+                loadSession = { indexed -> loadSessionForIndex(indexed, lastSampleId) },
                 loadSlice = { indexed, windowStart, windowEnd ->
                     readSessionSlice(indexed, windowStart, windowEnd, lastSampleId)
                 },
@@ -1122,46 +1123,52 @@ class BatteryDataSQLHelper(context: Context) :
         }
     }
 
-    private fun loadSessionForIndex(indexed: IndexedHistorySession): Session? {
+    private fun loadSessionForIndex(indexed: IndexedHistorySession, maxSampleId: Long): Session? {
         val database = readableDatabase
-        val rows = if (indexed.summary.usesUtcTime) {
-            database.query(
-                tableName,
-                columns,
-                "captureId = ? AND sampleId BETWEEN ? AND ? AND elapsedRealtimeMs IS NOT NULL",
-                arrayOf(
-                    indexed.captureId.toString(),
-                    indexed.firstSampleId.toString(),
-                    indexed.endpointSampleId.toString()
-                ),
-                null,
-                null,
-                "sampleId ASC"
-            ).use { cursor ->
-                buildList { while (cursor.moveToNext()) add(cursor.toRecord()) }
-            }.sortedWith(compareBy<BatteryStatsItem> { it.elapsedRealtimeMs }.thenBy { it.sampleId })
+        val usesUtcTime = indexed.summary.usesUtcTime
+        val rows = if (usesUtcTime) {
+            queryModernCapture(database, indexed.captureId, indexed.firstChartTime, indexed.endpointChartTime, maxSampleId)
         } else {
             database.query(
                 tableName,
                 columns,
-                "elapsedRealtimeMs IS NULL AND timestamp BETWEEN ? AND ?",
-                arrayOf(indexed.minTimestamp.toString(), indexed.summary.ref.lastTimestamp.toString()),
+                "elapsedRealtimeMs IS NULL AND timestamp BETWEEN ? AND ? AND sampleId <= ?",
+                arrayOf(indexed.minTimestamp.toString(), indexed.summary.ref.lastTimestamp.toString(), maxSampleId.toString()),
                 null,
                 null,
                 "timestamp ASC, sampleId ASC"
-            ).use { cursor ->
-                buildList { while (cursor.moveToNext()) add(cursor.toRecord()) }
-            }
+            )
         }
         val scanner = StreamingSessionScanner(collectSamples = true)
-        for (item in rows) {
-            val emitted = scanner.accept(item.toHistorySample()) ?: continue
-            if (emitted.indexed.summary.ref == indexed.summary.ref) {
-                return emitted.session
+        rows.use { cursor ->
+            while (cursor.moveToNext()) {
+                val sample = cursor.toRecord().toHistorySample()
+                if (usesUtcTime &&
+                    (sample.chartTime == indexed.firstChartTime && sample.sampleId < indexed.firstSampleId ||
+                        sample.chartTime == indexed.endpointChartTime && sample.sampleId > indexed.endpointSampleId)
+                ) continue
+                val emitted = scanner.accept(sample) ?: continue
+                if (emitted.indexed.summary.ref == indexed.summary.ref) return emitted.session
             }
         }
         return null
     }
+
+    private fun queryModernCapture(
+        database: SQLiteDatabase,
+        captureId: Long,
+        start: Long,
+        end: Long,
+        maxSampleId: Long
+    ): Cursor = database.query(
+        tableName,
+        columns,
+        "captureId = ? AND elapsedRealtimeMs BETWEEN ? AND ? AND sampleId <= ?",
+        arrayOf(captureId.toString(), start.toString(), end.toString(), maxSampleId.toString()),
+        null,
+        null,
+        "elapsedRealtimeMs ASC, sampleId ASC"
+    )
 
     internal fun readSessionSlice(
         indexed: IndexedHistorySession,
@@ -1185,90 +1192,9 @@ class BatteryDataSQLHelper(context: Context) :
             }
         }
 
-        val collected = mutableListOf<BatteryStatsItem>()
-        var backwardCursor = minOf(indexed.firstSampleId, maxSampleId + 1)
-        while (true) {
-            var stop = false
-            val pageCount = database.query(
-                tableName,
-                columns,
-                "sampleId < ?",
-                arrayOf(backwardCursor.toString()),
-                null,
-                null,
-                "sampleId DESC",
-                BACKWARD_PAGE_SIZE.toString()
-            ).use { cursor ->
-                while (cursor.moveToNext()) {
-                    val item = cursor.toRecord()
-                    backwardCursor = item.sampleId
-                    val elapsed = item.elapsedRealtimeMs
-                    if (item.captureId != indexed.captureId || elapsed == null || elapsed < windowStart) {
-                        stop = true
-                        break
-                    }
-                    if (elapsed <= windowEnd) {
-                        collected.add(item)
-                    }
-                }
-                cursor.count
-            }
-            if (stop || pageCount < BACKWARD_PAGE_SIZE) break
+        return queryModernCapture(database, indexed.captureId, windowStart, windowEnd, maxSampleId).use { cursor ->
+            buildList { while (cursor.moveToNext()) add(cursor.toRecord().toHistorySample()) }
         }
-
-        val middleEnd = minOf(indexed.endpointSampleId, maxSampleId)
-        if (indexed.firstSampleId <= middleEnd) {
-            database.query(
-                tableName,
-                columns,
-                "sampleId BETWEEN ? AND ?",
-                arrayOf(indexed.firstSampleId.toString(), middleEnd.toString()),
-                null,
-                null,
-                "sampleId ASC"
-            ).use { cursor ->
-                while (cursor.moveToNext()) {
-                    val item = cursor.toRecord()
-                    val elapsed = item.elapsedRealtimeMs
-                    if (item.captureId == indexed.captureId && elapsed != null && elapsed in windowStart..windowEnd) {
-                        collected.add(item)
-                    }
-                }
-            }
-        }
-
-        var forwardCursor = indexed.endpointSampleId
-        while (forwardCursor < maxSampleId) {
-            var stop = false
-            val pageCount = database.query(
-                tableName,
-                columns,
-                "sampleId > ? AND sampleId <= ?",
-                arrayOf(forwardCursor.toString(), maxSampleId.toString()),
-                null,
-                null,
-                "sampleId ASC",
-                BACKWARD_PAGE_SIZE.toString()
-            ).use { cursor ->
-                while (cursor.moveToNext()) {
-                    val item = cursor.toRecord()
-                    forwardCursor = item.sampleId
-                    val elapsed = item.elapsedRealtimeMs
-                    if (item.captureId != indexed.captureId || elapsed == null || elapsed > windowEnd) {
-                        stop = true
-                        break
-                    }
-                    if (elapsed >= windowStart) {
-                        collected.add(item)
-                    }
-                }
-                cursor.count
-            }
-            if (stop || pageCount < BACKWARD_PAGE_SIZE) break
-        }
-
-        collected.sortWith(compareBy<BatteryStatsItem> { it.elapsedRealtimeMs }.thenBy { it.sampleId })
-        return collected.map { it.toHistorySample() }
     }
 
     private fun readDeletedSessions(database: SQLiteDatabase, minLastTimestamp: Long): Set<DeletedSessionKey> {

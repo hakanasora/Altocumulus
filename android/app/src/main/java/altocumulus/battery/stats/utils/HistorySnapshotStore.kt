@@ -12,6 +12,7 @@ import java.util.TreeMap
 internal class HistorySnapshotStore(
     private val scope: CoroutineScope,
     private val now: () -> Long,
+    private val legacyTime: (Long) -> Long = ::legacyClock,
     private val read: (Long) -> HistoryData
 ) {
     sealed interface State {
@@ -64,7 +65,9 @@ internal class HistorySnapshotStore(
 
     private fun current(timestamp: Long): State {
         val loaded = freshContent()?.loaded ?: return states.value
-        if (timestamp < loaded.readAt || timestamp >= loaded.snapshot.expiresAt) {
+        if (timestamp < loaded.readAt || timestamp >= loaded.snapshot.expiresAt ||
+            legacyTime(timestamp) - timestamp != loaded.snapshot.legacyClockOffset
+        ) {
             invalidate()
         }
         return states.value
@@ -81,7 +84,10 @@ internal class HistorySnapshotStore(
         } else if (item.elapsedRealtimeMs != null) {
             if (loadedAt == null) return
             val sample = HistorySample.from(item)
-            if (loaded == null || loaded.snapshot.canUseTail(sample)) modernTail.add(sample)
+            when {
+                loaded?.snapshot?.needsRefreshFor(sample) == true -> invalidate()
+                loaded == null || loaded.snapshot.canUseTail(sample) -> modernTail.add(sample)
+            }
         } else if (loadedAt != null && timestamp < loadedAt) {
             invalidate()
         } else if (loadedAt != null) {
@@ -229,7 +235,11 @@ internal class HistorySnapshotStore(
                             modernTail.clear()
                             val visible = states.value as? State.Content
                             mutableState.value = visible?.copy(refresh = Refresh.RefreshFailed) ?: State.InitialFailure
-                        } else if (currentTime in timestamp until data.snapshot.expiresAt) {
+                        } else if (
+                            currentTime in timestamp until data.snapshot.expiresAt &&
+                            legacyTime(currentTime) - currentTime == data.snapshot.legacyClockOffset &&
+                            modernTail.none(data.snapshot::needsRefreshFor)
+                        ) {
                             tail.tailMap(data.snapshot.chartTailEnd, false).clear()
                             modernTail.retainAll(data.snapshot::canUseTail)
                             pendingDeletedKeys.clear()

@@ -393,7 +393,7 @@ class HistorySnapshot private constructor(
     internal val indexedSessions: List<IndexedHistorySession>,
     private val rows: List<HistorySample>,
     private val builtAt: Long,
-    private val legacyNow: Long,
+    legacyNow: Long,
     internal val lastSampleId: Long,
     internal val isIndexed: Boolean,
     private val sessionLoader: ((IndexedHistorySession) -> Session?)? = null,
@@ -402,10 +402,11 @@ class HistorySnapshot private constructor(
 ) {
     internal val summaries: List<HistorySessionSummary> = indexedSessions.map { it.summary }
     private val indexedByRef = indexedSessions.associateBy { it.summary.ref }
+    internal val legacyClockOffset = legacyNow - builtAt
 
     internal val expiresAt = indexedSessions.minOfOrNull {
         it.minTimestamp + HISTORY_WINDOW_SECONDS + 1 +
-            if (it.summary.usesUtcTime) 0L else builtAt - legacyNow
+            if (it.summary.usesUtcTime) 0L else -legacyClockOffset
     } ?: Long.MAX_VALUE
     internal val chartTailEnd = indexedSessions.filterNot { it.summary.usesUtcTime }
         .maxOfOrNull { it.summary.ref.lastTimestamp + it.chartPadding } ?: Long.MIN_VALUE
@@ -422,8 +423,12 @@ class HistorySnapshot private constructor(
             start = end
         }
     }
-    private val tailsByCapture = indexedSessions.filter { it.summary.usesUtcTime }.groupBy { it.captureId }
-        .mapValues { (_, sessions) -> sessions.maxOf { it.endpointChartTime + it.chartPadding * 1000 } }
+    private val chartBoundsByCapture = indexedSessions.filter { it.summary.usesUtcTime }.groupBy { it.captureId }
+        .mapValues { (_, sessions) ->
+            val latestEndpoint = sessions.maxOf { it.endpointChartTime }
+            val lastPaddedEnd = sessions.maxOf { it.endpointChartTime + it.chartPadding * 1000 }
+            latestEndpoint..lastPaddedEnd
+        }
 
     internal fun resolveSummary(ref: SessionRef): HistorySessionSummary? = indexedByRef[ref]?.summary
 
@@ -461,7 +466,7 @@ class HistorySnapshot private constructor(
             val health = healthLoader?.invoke(indexed, now) ?: BatteryHealthReport()
             return AnalysisInput(session, precomputedHealth = health)
         }
-        val legacyCutoff = now + legacyNow - builtAt - HISTORY_WINDOW_SECONDS
+        val legacyCutoff = now + legacyClockOffset - HISTORY_WINDOW_SECONDS
         if (!session.usesUtcTime) {
             return AnalysisInput(session, rowsIn(rowRange(legacyCutoff, session.ref.lastTimestamp, 0, legacyEnd)))
         }
@@ -489,7 +494,11 @@ class HistorySnapshot private constructor(
 
     internal fun canUseTail(sample: HistorySample): Boolean =
         sample.sampleId > lastSampleId &&
-            sample.chartTime <= (tailsByCapture[sample.captureId] ?: Long.MIN_VALUE)
+            sample.chartTime <= (chartBoundsByCapture[sample.captureId]?.last ?: Long.MIN_VALUE)
+
+    internal fun needsRefreshFor(sample: HistorySample): Boolean =
+        sample.sampleId > lastSampleId &&
+            sample.chartTime < (chartBoundsByCapture[sample.captureId]?.first ?: Long.MIN_VALUE)
 
     internal fun isModernTailOf(sample: HistorySample, session: Session): Boolean =
         isModernTailOf(sample, session.summary)
@@ -507,7 +516,7 @@ class HistorySnapshot private constructor(
             val paddingMs = indexed.chartPadding * 1000
             return (indexed.firstChartTime - paddingMs) to (indexed.endpointChartTime + paddingMs)
         }
-        val clock = now + legacyNow - builtAt
+        val clock = now + legacyClockOffset
         val first = maxOf(summary.ref.firstTimestamp - indexed.chartPadding, clock - HISTORY_WINDOW_SECONDS)
         val last = minOf(summary.ref.lastTimestamp + indexed.chartPadding, clock,
             tailStart?.let { it - 1 } ?: Long.MAX_VALUE)

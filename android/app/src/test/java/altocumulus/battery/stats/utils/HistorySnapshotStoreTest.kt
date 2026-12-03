@@ -21,6 +21,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 class HistorySnapshotStoreTest {
     private val records = listOf(row(100, event = 2), row(160), row(220, event = 1))
@@ -44,6 +45,97 @@ class HistorySnapshotStoreTest {
             val chart = original.snapshot.chart(session, input)
             assertEquals(220400L, chart.end)
             assertEquals(200L, chart.wallTimeAt(chart.end))
+        }
+    }
+
+    @Test
+    fun lateOrdinarySampleRefreshesACompletedSession() = runBlocking {
+        val recorded = AtomicReference(records.mapIndexed { index, item ->
+            item.copy(sampleId = index + 1L, elapsedRealtimeMs = item.timestamp * 1000)
+        })
+        val lateSample = row(180).copy(sampleId = 4, elapsedRealtimeMs = 180_000)
+
+        withStore(AtomicLong(222), { now -> HistorySnapshot.build(recorded.get(), now) }) { store ->
+            store.warm()
+            val original = ready(store)
+            recorded.set(recorded.get() + lateSample)
+            store.committed(lateSample)
+
+            assertFalse("An ordinary sample inside a closed session must retire the old snapshot", store.isFresh(original))
+            assertEquals(listOf(1L, 2L, 4L), fresh(store, original).snapshot.sessions.single().samples.map { it.sampleId })
+        }
+    }
+
+    @Test
+    fun inFlightReadCannotPublishASessionMissingALateSample() = runBlocking {
+        val recorded = AtomicReference(records.mapIndexed { index, item ->
+            item.copy(sampleId = index + 1L, elapsedRealtimeMs = item.timestamp * 1000)
+        })
+        val lateSample = row(180).copy(sampleId = 4, elapsedRealtimeMs = 180_000)
+        val readStarted = CountDownLatch(1)
+        val releaseRead = CountDownLatch(1)
+        try {
+            withStore(AtomicLong(222), { now ->
+                val snapshot = HistorySnapshot.build(recorded.get(), now)
+                readStarted.countDown()
+                check(releaseRead.await(5, TimeUnit.SECONDS))
+                snapshot
+            }) { store ->
+                store.warm()
+                assertTrue(readStarted.await(5, TimeUnit.SECONDS))
+                recorded.set(recorded.get() + lateSample)
+                store.committed(lateSample)
+                releaseRead.countDown()
+
+                assertEquals(listOf(1L, 2L, 4L), ready(store).snapshot.sessions.single().samples.map { it.sampleId })
+            }
+        } finally {
+            releaseRead.countDown()
+        }
+    }
+
+    @Test
+    fun legacyZoneChangeRefreshesTheWindowEvenWhenUtcTimeStaysFixed() = runBlocking {
+        val legacyOffset = AtomicLong(0)
+        val legacyTime = { now: Long -> now + legacyOffset.get() }
+        withStore(AtomicLong(90), { now ->
+            HistorySnapshot.build(records, now, legacyNow = legacyTime(now))
+        }, legacyTime) { store ->
+            store.warm()
+            val original = ready(store)
+            assertTrue(original.snapshot.sessions.isEmpty())
+            assertEquals(Long.MAX_VALUE, original.snapshot.expiresAt)
+
+            legacyOffset.set(3600)
+            store.warm()
+
+            assertFalse(store.isFresh(original))
+            assertEquals(1, fresh(store, original).snapshot.sessions.size)
+        }
+    }
+
+    @Test
+    fun inFlightReadCannotPublishASnapshotOfThePreviousLegacyZone() = runBlocking {
+        val legacyOffset = AtomicLong(0)
+        val legacyTime = { now: Long -> now + legacyOffset.get() }
+        val readStarted = CountDownLatch(1)
+        val releaseRead = CountDownLatch(1)
+        try {
+            withStore(AtomicLong(90), { now ->
+                val snapshot = HistorySnapshot.build(records, now, legacyNow = legacyTime(now))
+                readStarted.countDown()
+                check(releaseRead.await(5, TimeUnit.SECONDS))
+                snapshot
+            }, legacyTime) { store ->
+                store.warm()
+                assertTrue(readStarted.await(5, TimeUnit.SECONDS))
+                legacyOffset.set(3600)
+                releaseRead.countDown()
+
+                assertEquals(1, ready(store).snapshot.sessions.size)
+            }
+        } finally {
+            releaseRead.countDown()
         }
     }
 
@@ -537,11 +629,12 @@ class HistorySnapshotStoreTest {
     private suspend fun withStore(
         time: AtomicLong,
         read: (Long) -> HistorySnapshot,
+        legacyTime: (Long) -> Long = ::legacyClock,
         block: suspend (HistorySnapshotStore) -> Unit
     ) {
         val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
         try {
-            block(HistorySnapshotStore(scope, time::get) { now -> HistoryData(read(now)) })
+            block(HistorySnapshotStore(scope, time::get, legacyTime) { now -> HistoryData(read(now)) })
         } finally {
             scope.cancel()
         }
