@@ -224,7 +224,8 @@ class BatteryDataSQLHelper(context: Context) :
                             WHERE sessionKind = $deletedTableName.sessionKind
                             AND firstTimestamp = $deletedTableName.firstTimestamp
                             AND lastTimestamp = $deletedTableName.lastTimestamp
-                            AND digest = $deletedTableName.digest
+                            AND (digest = $deletedTableName.digest OR
+                                 ('$BOUNDARY_DELETION_PREFIX' || firstSampleId || ':' || endpointSampleId) = $deletedTableName.digest)
                             AND ($expiredSession))
                     """.trimIndent(), null)
                     delete(sessionIndexTableName, expiredSession, null)
@@ -1026,22 +1027,25 @@ class BatteryDataSQLHelper(context: Context) :
                         start = startBoundary,
                         end = endBoundary
                     )
-                    if (ref.toDeletedKey() in deletedSessions) continue
+                    val firstSampleId = cursor.getLong(16)
+                    val endpointSampleId = cursor.getLong(17)
                     val summary = HistorySessionSummary(
                         ref = ref,
                         firstPercentage = cursor.getInt(9),
                         lastPercentage = cursor.getInt(10),
                         chargeSource = chargeSource,
                         duration = cursor.getLong(12),
-                        usesUtcTime = cursor.getInt(13) != 0
+                        usesUtcTime = cursor.getInt(13) != 0,
+                        deletionKey = ref.toBoundaryDeletionKey(firstSampleId, endpointSampleId)
                     )
+                    if (summary.isDeleted(deletedSessions)) continue
                     indexedSessions.add(
                         IndexedHistorySession(
                             summary = summary,
                             minTimestamp = cursor.getLong(14),
                             captureId = cursor.getLong(15),
-                            firstSampleId = cursor.getLong(16),
-                            endpointSampleId = cursor.getLong(17),
+                            firstSampleId = firstSampleId,
+                            endpointSampleId = endpointSampleId,
                             firstChartTime = cursor.getLong(18),
                             endpointChartTime = cursor.getLong(19),
                             chartPadding = cursor.getLong(20)

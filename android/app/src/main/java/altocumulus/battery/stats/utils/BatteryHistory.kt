@@ -147,6 +147,13 @@ data class SessionRef(
 internal fun SessionRef.toDeletedKey(): DeletedSessionKey =
     DeletedSessionKey(kind, firstTimestamp, lastTimestamp, digest)
 
+internal const val BOUNDARY_DELETION_PREFIX = "boundary:"
+
+internal fun SessionRef.toBoundaryDeletionKey(firstSampleId: Long, endpointSampleId: Long): DeletedSessionKey =
+    if (firstSampleId > 0 && endpointSampleId > 0) {
+        DeletedSessionKey(kind, firstTimestamp, lastTimestamp, "$BOUNDARY_DELETION_PREFIX$firstSampleId:$endpointSampleId")
+    } else toDeletedKey()
+
 internal fun chargeSourceFromSamples(kind: SessionKind, samples: List<HistorySample>): ChargeSource {
     if (kind != SessionKind.CHARGING) return ChargeSource.UNKNOWN
     var wireless = 0
@@ -166,7 +173,8 @@ data class Session(val ref: SessionRef, val samples: List<HistorySample>, val en
     internal val chartPadding: Long get() = (duration / 4).coerceIn(1L, HISTORY_CHART_MAX_PADDING)
     internal val summary by lazy {
         HistorySessionSummary(ref, samples.first().percentage, endpoint.percentage,
-            chargeSourceFromSamples(ref.kind, samples), duration, usesUtcTime)
+            chargeSourceFromSamples(ref.kind, samples), duration, usesUtcTime,
+            ref.toBoundaryDeletionKey(samples.first().sampleId, endpoint.sampleId))
     }
 }
 
@@ -176,8 +184,12 @@ internal data class HistorySessionSummary(
     val lastPercentage: Int,
     val chargeSource: ChargeSource = ChargeSource.UNKNOWN,
     val duration: Long = ref.lastTimestamp - ref.firstTimestamp,
-    val usesUtcTime: Boolean = false
-)
+    val usesUtcTime: Boolean = false,
+    val deletionKey: DeletedSessionKey = ref.toDeletedKey()
+) {
+    fun isDeleted(keys: Set<DeletedSessionKey>): Boolean =
+        keys.isNotEmpty() && (deletionKey in keys || ref.toDeletedKey() in keys)
+}
 
 internal val HistorySessionSummary.chartPadding: Long
     get() = (duration / 4).coerceIn(1L, HISTORY_CHART_MAX_PADDING)
@@ -250,7 +262,8 @@ internal class StreamingSessionScanner(private val collectSamples: Boolean = fal
                     lastPercentage = row.percentage,
                     chargeSource = chargeSourceFromSamples(sessionKind, samples),
                     duration = duration,
-                    usesUtcTime = usesUtcTime
+                    usesUtcTime = usesUtcTime,
+                    deletionKey = ref.toBoundaryDeletionKey(opening.sampleId, row.sampleId)
                 )
                 val indexed = IndexedHistorySession(
                     summary = summary,
@@ -627,7 +640,7 @@ class HistorySnapshot private constructor(
             val indexedSessions = mutableListOf<IndexedHistorySession>()
             for (row in rows) {
                 scanner.accept(row)?.let { emitted ->
-                    if (deletedSessions.isEmpty() || emitted.indexed.summary.ref.toDeletedKey() !in deletedSessions) {
+                    if (!emitted.indexed.summary.isDeleted(deletedSessions)) {
                         indexedSessions.add(emitted.indexed)
                         emitted.session?.let(sessions::add)
                     }

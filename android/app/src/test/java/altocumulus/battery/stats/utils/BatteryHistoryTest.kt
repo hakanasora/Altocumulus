@@ -15,6 +15,21 @@ class BatteryHistoryTest {
     private fun BatteryStatsItem.recorded(id: Long, elapsedMs: Long) =
         copy(sampleId = id, elapsedRealtimeMs = elapsedMs)
 
+    @Test fun hiddenSessionRemainsHiddenWhenAnInteriorSampleArrivesLate() {
+        val initial = listOf(
+            row(100, event = 2).recorded(1, 1000),
+            row(102).recorded(2, 3000),
+            row(106, connected = 1, event = 1).recorded(3, 7000)
+        )
+        val original = HistorySnapshot.build(initial, now = 110).summaries.single()
+        val updated = initial + row(104).recorded(4, 5000)
+        val rebuilt = HistorySnapshot.build(updated, now = 110).summaries.single()
+        assertNotEquals(original.ref.digest, rebuilt.ref.digest)
+        assertEquals(original.deletionKey, rebuilt.deletionKey)
+        assertTrue(HistorySnapshot.build(updated, now = 110, deletedSessions = setOf(original.deletionKey)).sessions.isEmpty())
+        assertTrue(HistorySnapshot.build(initial, now = 110, deletedSessions = setOf(original.ref.toDeletedKey())).sessions.isEmpty())
+    }
+
     @Test fun reconnectAndRebootDoNotEstablishAgeFromBriefObservations() {
         val lastBootUptime = 2_000_000L
         assertNull(historyRetentionCutoff(1, lastBootUptime + 10_000))

@@ -24,7 +24,7 @@ internal class HistorySnapshotStore(
             val deletedKeys: Set<DeletedSessionKey> = emptySet()
         ) : State {
             val sessions = if (deletedKeys.isEmpty()) loaded.data.sessions else
-                loaded.data.sessions.filterNot { it.ref.toDeletedKey() in deletedKeys }
+                loaded.data.sessions.filterNot { it.isDeleted(deletedKeys) }
         }
     }
 
@@ -120,11 +120,12 @@ internal class HistorySnapshotStore(
 
     @Synchronized
     fun resolveSummary(loaded: Loaded, ref: SessionRef): HistorySessionSummary? =
-        if (ref.toDeletedKey() !in pendingDeletedKeys && isFresh(loaded)) loaded.snapshot.resolveSummary(ref) else null
+        if (isFresh(loaded)) loaded.snapshot.resolveSummary(ref)?.takeUnless { it.isDeleted(pendingDeletedKeys) }
+        else null
 
     @Synchronized
     fun resolve(loaded: Loaded, ref: SessionRef): Session? =
-        if (ref.toDeletedKey() !in pendingDeletedKeys && isFresh(loaded)) loaded.snapshot.resolve(ref) else null
+        if (resolveSummary(loaded, ref) != null) loaded.snapshot.resolve(ref) else null
 
     @Synchronized
     fun handOff(prepared: PreparedHistoryOverview): Boolean {

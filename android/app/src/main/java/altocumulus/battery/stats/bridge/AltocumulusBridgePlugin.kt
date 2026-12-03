@@ -194,7 +194,7 @@ internal class AltocumulusBridgePlugin(
                             flat.add(
                                 HistorySessionRowDto(
                                     ref = toSessionRefDto(session.ref),
-                                    key = toDeletedKeyDto(session.ref.toDeletedKey()),
+                                    key = toDeletedKeyDto(session.deletionKey),
                                     dayLabel = dayLabel,
                                     title = historySessionTitle(
                                         session.ref.kind,
