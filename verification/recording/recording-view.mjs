@@ -15,4 +15,3 @@ export const step = (action) => ({
     ServiceReconnects: "采集恢复",
     ReadHistory: "刷新历史",
 }[action] ?? action);
-

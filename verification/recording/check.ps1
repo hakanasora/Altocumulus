@@ -11,16 +11,23 @@ $env:JAVA = (Resolve-Path -LiteralPath $Java).Path
 $chart = (Resolve-Path -LiteralPath $StatechartScript).Path
 $outputPath = [IO.Path]::GetFullPath($Output)
 $checks = [ordered]@{
-    'Recording.cfg' = 0
-    'Recording-baseline.cfg' = 1
-    'Recording-write-negative.cfg' = 1
-    'Recording-capture-negative.cfg' = 1
+    'Recording.cfg' = @()
+    'Recording-baseline.cfg' = @('NoCrossCapture', 'NoCrossWriteFailure', 'NoUnobservedTime')
+    'Recording-write-negative.cfg' = @('CommittedOnly')
+    'Recording-capture-negative.cfg' = @('NoCrossWriteFailure')
 }
 foreach ($config in $checks.Keys) {
     $destination = Join-Path $outputPath ([IO.Path]::GetFileNameWithoutExtension($config))
+    $expected = $checks[$config]
+    $expectedExitCode = [int]($expected.Count -gt 0)
     node --disable-warning=ExperimentalWarning $chart (Join-Path $PSScriptRoot 'Recording.tla') --config (Join-Path $PSScriptRoot $config) --view (Join-Path $PSScriptRoot 'recording-view.mjs') --out $destination
-    if ($LASTEXITCODE -ne $checks[$config]) {
-        throw "$config expected exit $($checks[$config]), got $LASTEXITCODE"
+    if ($LASTEXITCODE -ne $expectedExitCode) {
+        throw "$config expected exit $expectedExitCode, got $LASTEXITCODE"
+    }
+    $actual = Select-String -LiteralPath (Join-Path $destination 'report.md') -Pattern '^## (\w+) breaks$' |
+        ForEach-Object { $_.Matches[0].Groups[1].Value }
+    if ((($actual | Sort-Object) -join ',') -ne (($expected | Sort-Object) -join ',')) {
+        throw "$config expected counterexamples [$($expected -join ', ')], got [$($actual -join ', ')]"
     }
 }
 Write-Output "Reports under $outputPath"

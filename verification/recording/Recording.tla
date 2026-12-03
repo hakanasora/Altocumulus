@@ -82,5 +82,3 @@ NoCrossCapture == \A i \in chargedIntervals : indexed[i-1].capture = indexed[i].
 NoCrossWriteFailure == \A i \in chargedIntervals : indexed[i-1].generation = indexed[i].generation
 NoUnobservedTime == \A i \in chargedIntervals : ~indexed[i].afterGap
 ====
-
-

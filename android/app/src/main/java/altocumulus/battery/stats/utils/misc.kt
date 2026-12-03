@@ -23,14 +23,13 @@ internal data class HistoryRetentionCutoff(val bootCount: Int, val elapsedMs: Lo
 internal fun historyRetentionCutoff(
     bootCount: Int,
     elapsedMs: Long,
-    olderBootUptimes: Sequence<Pair<Int, Long>> = emptySequence()
+    observedOlderBootElapsedTimes: Sequence<Pair<Int, Long>> = emptySequence()
 ): HistoryRetentionCutoff? {
     var remainingMs = HISTORY_WINDOW_SECONDS * 1000 - elapsedMs
     if (remainingMs < 0) return HistoryRetentionCutoff(bootCount, -remainingMs)
 
-    // Recorded uptime provides a lower bound on age across boots even if the wall clock moved.
-    for ((olderBoot, uptimeMs) in olderBootUptimes) {
-        remainingMs -= uptimeMs
+    for ((olderBoot, observedElapsedMs) in observedOlderBootElapsedTimes) {
+        remainingMs -= observedElapsedMs
         if (remainingMs < 0) return HistoryRetentionCutoff(olderBoot, -remainingMs)
     }
     return null

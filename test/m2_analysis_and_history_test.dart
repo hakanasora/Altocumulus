@@ -4,6 +4,7 @@ import 'dart:ui' show CheckedState;
 import 'package:altocumulus/app/altocumulus_app.dart';
 import 'package:altocumulus/bridge/altocumulus_repository.dart';
 import 'package:altocumulus/ui/charts/cumulus_charts.dart';
+import 'package:altocumulus/ui/formatters.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
@@ -365,6 +366,12 @@ class _M2FakeRepository extends AltocumulusRepository {
 }
 
 void main() {
+  test('app usage estimate requires measured power and a nonzero window', () {
+    expect(appUsagePercentText(2000, 20, 0, 0, 0), '暂无有效数据');
+    expect(appUsagePercentText(null, 10, 2000, 20, 10), '暂无有效数据');
+    expect(appUsagePercentText(2000, 10, 2000, 20, 10), '5%');
+  });
+
   testWidgets(
     'Overview navigates to Power & Charging analysis and expands MultiLineChart',
     (tester) async {

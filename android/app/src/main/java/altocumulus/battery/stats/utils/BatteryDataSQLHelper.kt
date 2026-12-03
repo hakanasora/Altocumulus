@@ -204,10 +204,10 @@ class BatteryDataSQLHelper(context: Context) :
                             "WHERE bootCount < ? AND elapsedRealtimeMs > 0 GROUP BY bootCount ORDER BY bootCount DESC",
                         arrayOf(bootCount.toString())
                     ).use { cursor ->
-                        val olderBootUptimes = sequence {
+                        val observedOlderBootElapsedTimes = sequence {
                             while (cursor.moveToNext()) yield(cursor.getInt(0) to cursor.getLong(1))
                         }
-                        historyRetentionCutoff(bootCount, elapsedMs, olderBootUptimes)
+                        historyRetentionCutoff(bootCount, elapsedMs, observedOlderBootElapsedTimes)
                     } ?: return@transaction
 
                     val expired = "bootCount < ? OR (bootCount = ? AND elapsedRealtimeMs < ?)"
@@ -486,10 +486,10 @@ class BatteryDataSQLHelper(context: Context) :
                 delete(healthIndexTableName, null, null)
                 delete(indexMetaTableName, null, null)
             }
-            val lastProcessed = if (fullRebuild) 0L else meta!!.lastProcessedSampleId
-            val openSessionStart = if (fullRebuild) null else meta!!.openSessionStartSampleId
-            val openHealthStart = if (fullRebuild) null else meta!!.openHealthStartSampleId
-            var hasLegacyRows = if (fullRebuild) false else meta!!.hasLegacyRows
+            val lastProcessed = if (fullRebuild) 0L else meta.lastProcessedSampleId
+            val openSessionStart = if (fullRebuild) null else meta.openSessionStartSampleId
+            val openHealthStart = if (fullRebuild) null else meta.openHealthStartSampleId
+            var hasLegacyRows = if (fullRebuild) false else meta.hasLegacyRows
             val resumeFrom = if (fullRebuild) {
                 0L
             } else {

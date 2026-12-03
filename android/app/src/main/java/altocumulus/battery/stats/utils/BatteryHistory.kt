@@ -711,14 +711,6 @@ internal fun historyFormatter(wallClockEncoding: Boolean, zone: TimeZone, patter
         timeZone = if (wallClockEncoding) TimeZone.getTimeZone("UTC") else zone
     }
 
-internal fun appUsedPercentage(report: BatteryStatsReport, screen: ScreenPowerStats): Double? {
-    val appPower = report.averagePower ?: return null
-    val screenPower = screen.averagePower ?: return null
-    val denominator = screenPower.toDouble() * screen.duration
-    if (denominator <= 0) return null
-    return appPower.toDouble() * report.duration / denominator * screen.usedPercentage
-}
-
 internal fun historyRange(start: Long, end: Long, label: (Long, String) -> String): String {
     val sameDay = label(start, "yyyyMMdd") == label(end, "yyyyMMdd")
     return label(start, "M月d日 HH:mm") + "~" + label(end, if (sameDay) "HH:mm" else "M月d日 HH:mm")
