@@ -35,8 +35,39 @@ internal fun BatteryStatsItem.isActiveChargingSample(): Boolean =
 internal fun BatteryStatsItem.isChargingSample(): Boolean =
     batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING && isActiveChargingSample()
 
+internal fun BatteryStatsItem.sameMonotonicClock(other: BatteryStatsItem): Boolean =
+    altocumulus.battery.stats.utils.sameMonotonicClock(captureId, bootCount, other.captureId, other.bootCount)
+
 internal fun BatteryStatsItem.isInContinuousRunWith(next: BatteryStatsItem): Boolean =
     captureId == next.captureId && next.millisSince(this) in 0L..(HISTORY_GAP_SECONDS * 1000)
+
+internal fun BatteryStatsItem.isInDischargePlotOrStandbyRunWith(next: BatteryStatsItem): Boolean {
+    if (isInContinuousRunWith(next)) return true
+    val intervalMs = next.millisSince(this)
+    if (sameMonotonicClock(next) && intervalMs in 0L..(HISTORY_GAP_SECONDS * 1000) &&
+        !isActiveChargingSample() && !next.isActiveChargingSample() &&
+        batteryPercentage in 0..100 && next.batteryPercentage in 0..100
+    ) {
+        return true
+    }
+    return isDischargeStandbyRunPair(
+        prevPkg = packageName,
+        prevConnected = powerConnected,
+        prevStatus = batteryStatus,
+        prevPowerEvent = powerEvent,
+        prevPercentage = batteryPercentage,
+        prevCapture = captureId,
+        prevBoot = bootCount,
+        nextPkg = next.packageName,
+        nextConnected = next.powerConnected,
+        nextStatus = next.batteryStatus,
+        nextPowerEvent = next.powerEvent,
+        nextPercentage = next.batteryPercentage,
+        nextCapture = next.captureId,
+        nextBoot = next.bootCount,
+        intervalMs = intervalMs
+    )
+}
 
 data class ActiveChargingSummary(
     val chargedPercentage: Int,
@@ -409,13 +440,13 @@ class BatteryStatsRecordAnalysis private constructor(
             val last = previous
             positionMs += when {
                 last == null -> (record.wallTime() - cutoff) * 1000
-                record.captureId == last.captureId -> record.millisSince(last).coerceAtLeast(0)
+                record.sameMonotonicClock(last) -> record.millisSince(last).coerceAtLeast(0)
                 else -> ((record.wallTime() - last.wallTime()) * 1000).coerceAtLeast(0)
             }
             previous = record
             val x = positionMs / 1000f
             val y = record.batteryPercentage.toFloat()
-            if (last != null && (missingLevel || !last.isInContinuousRunWith(record))) {
+            if (last != null && (missingLevel || !last.isInDischargePlotOrStandbyRunWith(record))) {
                 val lastX = percentageDataPoints.last().first
                 percentageDataPoints.markGap((lastX + x) / 2)
             }
@@ -444,6 +475,7 @@ class BatteryStatsRecordAnalysis private constructor(
         val currentScreenOff = currentRecord.packageName == "standby"
         val nextScreenOff = nextRecord.packageName == "standby"
         val estimatedDuration = when {
+            intervalDuration > HISTORY_GAP_SECONDS -> intervalDuration
             currentScreenOff || nextScreenOff -> intervalDuration
             intervalDuration >= MAX_CONTINUOUS_SCREEN_ON_GAP_SECONDS ->
                 intervalDuration - EXPECTED_SCREEN_ON_RECORD_INTERVAL_SECONDS
@@ -456,7 +488,7 @@ class BatteryStatsRecordAnalysis private constructor(
         currentRecord: BatteryStatsItem,
         nextRecord: BatteryStatsItem
     ): Long = if (currentRecord.batteryPercentage in 0..100 && nextRecord.batteryPercentage in 0..100 &&
-        currentRecord.isInContinuousRunWith(nextRecord)
+        currentRecord.isInDischargePlotOrStandbyRunWith(nextRecord)
     ) {
         nextRecord.secondsSince(currentRecord)
     } else 0L
@@ -496,17 +528,19 @@ class BatteryStatsRecordAnalysis private constructor(
 
         val roundedScreenOffUsedPercentage =
             screenOffUsedPercentage.roundToInt().coerceIn(0, totalUsedPercentage)
-        val screenOnAveragePower = when {
-            screenOnDuration == 0L -> 0
-            measuredScreenOnDuration > 0L -> (screenOnEnergy / measuredScreenOnDuration).toInt()
+        val screenOnAvgPower = when {
+            screenOnDuration == 0L -> 0.0
+            measuredScreenOnDuration > 0L -> screenOnEnergy / measuredScreenOnDuration
             else -> null
         }
+        val screenOnAveragePower = screenOnAvgPower?.toInt()
+        val estimatedScreenOnEnergy = (screenOnAvgPower ?: 0.0) * screenOnDuration
         val totalEnergy = batteryEnergyCapacityMwh.coerceAtLeast(0.0) *
                 totalUsedPercentage / 100.0 * SECONDS_PER_HOUR
         val screenOffAveragePower = if (screenOffDuration == 0L) {
             0
-        } else if (batteryEnergyCapacityMwh > 0.0 && measuredScreenOnDuration == screenOnDuration) {
-            ((totalEnergy - screenOnEnergy) / screenOffDuration)
+        } else if (batteryEnergyCapacityMwh > 0.0 && (screenOnDuration == 0L || screenOnAvgPower != null)) {
+            ((totalEnergy - estimatedScreenOnEnergy) / screenOffDuration)
                 .coerceAtLeast(0.0)
                 .toInt()
         } else {

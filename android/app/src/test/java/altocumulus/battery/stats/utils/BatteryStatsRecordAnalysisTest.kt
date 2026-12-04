@@ -4,6 +4,7 @@ import android.os.BatteryManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BatteryStatsRecordAnalysisTest {
@@ -647,5 +648,45 @@ class BatteryStatsRecordAnalysisTest {
             fullAnalyzer.calculateUsagePercentageDataPoints(),
             BatteryStatsRecordAnalysis(usageSuffix).calculateUsagePercentageDataPoints()
         )
+    }
+
+    @Test fun screenOffAveragePowerSurvivesMissingScreenOnSampleAndRequiresMeasuredScreenOnWhenActive() {
+        val now = GetTimeStamp()
+        val rows = listOf(
+            BatteryStatsItem(now - 3606, "appA", 3, 100, -3000, 32, powerConnected = 0, captureId = 1, elapsedRealtimeMs = 1_000),
+            BatteryStatsItem(now - 3604, "appA", 3, 100, UNAVAILABLE_POWER_MW, 32, powerConnected = 0, captureId = 1, elapsedRealtimeMs = 3_000),
+            BatteryStatsItem(now - 3602, "appA", 3, 99, -3000, 32, powerConnected = 0, captureId = 1, elapsedRealtimeMs = 5_000),
+            BatteryStatsItem(now - 3600, "standby", 3, 99, -200, 31, powerConnected = 0, captureId = 1, elapsedRealtimeMs = 7_000),
+            BatteryStatsItem(now, "standby", 3, 94, -200, 30, powerConnected = 0, captureId = 1, elapsedRealtimeMs = 3_607_000)
+        )
+        val report = BatteryStatsRecordAnalysis(rows).analyzePowerConsumption(5000)
+        assertEquals(4L, report.screenOn.duration)
+        assertEquals(3000, report.screenOn.averagePower)
+        assertEquals(3602L, report.screenOff.duration)
+        assertNotNull(report.screenOff.averagePower)
+
+        val unmeasuredScreenOn = rows.map { if (it.packageName == "appA") it.copy(batteryPower = UNAVAILABLE_POWER_MW) else it }
+        val noScreenOnReport = BatteryStatsRecordAnalysis(unmeasuredScreenOn).analyzePowerConsumption(5000)
+        assertNull(noScreenOnReport.screenOn.averagePower)
+        assertNull(noScreenOnReport.screenOff.averagePower)
+    }
+
+    @Test fun overnightDozeStandbyIntervalsStayContinuousForChartAndScreenOffStats() {
+        val now = GetTimeStamp()
+        val rows = listOf(
+            BatteryStatsItem(now - 3600, "standby", 3, 90, -100, 30, powerConnected = 0, captureId = 1, bootCount = 10, elapsedRealtimeMs = 10_000),
+            BatteryStatsItem(now - 2700, "standby", 3, 89, -100, 29, powerConnected = 0, captureId = 1, bootCount = 10, elapsedRealtimeMs = 910_000),
+            BatteryStatsItem(now - 1800, "standby", 3, 88, -100, 29, powerConnected = 0, captureId = 2, bootCount = 10, elapsedRealtimeMs = 1_810_000),
+            BatteryStatsItem(now - 900, "standby", 3, 87, -100, 29, powerConnected = 0, captureId = 2, bootCount = 10, elapsedRealtimeMs = 2_710_000),
+            BatteryStatsItem(now, "standby", 3, 86, -100, 29, powerConnected = 0, captureId = 2, bootCount = 10, elapsedRealtimeMs = 3_610_000)
+        )
+        val analyzer = BatteryStatsRecordAnalysis(rows)
+        val chartPoints = analyzer.calculateUsagePercentageDataPoints()
+        assertTrue(chartPoints.none { it.second == null })
+        val power = analyzer.analyzePowerConsumption(5000)
+        assertEquals(0L, power.screenOn.duration)
+        assertEquals(3600L, power.screenOff.duration)
+        assertEquals(4, power.screenOff.usedPercentage)
+        assertTrue(power.appStats.isEmpty())
     }
 }

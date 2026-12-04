@@ -51,6 +51,9 @@ internal class HistorySnapshotStore(
     private val modernTail = mutableListOf<HistorySample>()
     private val pendingDeletedKeys = mutableSetOf<DeletedSessionKey>()
     private var nextOverview: PreparedHistoryOverview? = null
+    private var lastCommittedCaptureId: Long? = null
+    private var lastCommittedPowerConnected: Int? = null
+    private var oppositePowerSinceMs: Long? = null
 
     @Synchronized
     fun warm(): State {
@@ -79,20 +82,49 @@ internal class HistorySnapshotStore(
         val timestamp = item.timestamp
         val loaded = freshContent()?.loaded
         val loadedAt = loaded?.readAt ?: (readPhase as? ReadPhase.Reading)?.timestamp
-        if (item.powerEvent != 0) {
-            invalidate()
-        } else if (item.elapsedRealtimeMs != null) {
-            if (loadedAt == null) return
-            val sample = HistorySample.from(item)
-            when {
-                loaded?.snapshot?.needsRefreshFor(sample) == true -> invalidate()
-                loaded == null || loaded.snapshot.canUseTail(sample) -> modernTail.add(sample)
+        val prevCapture = lastCommittedCaptureId ?: loaded?.snapshot?.lastCaptureId
+        val prevConnected = lastCommittedPowerConnected ?: loaded?.snapshot?.lastPowerConnected
+        val captureChanged = prevCapture != null && prevCapture != item.captureId
+        val settledOppositeFlip = if (
+            !captureChanged &&
+            prevConnected != null &&
+            item.powerConnected in 0..1 &&
+            item.powerConnected != prevConnected &&
+            item.elapsedRealtimeMs != null
+        ) {
+            val startMs = oppositePowerSinceMs
+            if (startMs == null) {
+                oppositePowerSinceMs = item.elapsedRealtimeMs
+                false
+            } else {
+                item.elapsedRealtimeMs - startMs > 5000L
             }
-        } else if (loadedAt != null && timestamp < loadedAt) {
+        } else {
+            oppositePowerSinceMs = null
+            false
+        }
+        lastCommittedCaptureId = item.captureId
+        if (item.powerEvent != 0 || captureChanged || settledOppositeFlip) {
+            if (item.powerConnected in 0..1) lastCommittedPowerConnected = item.powerConnected
+            oppositePowerSinceMs = null
             invalidate()
-        } else if (loadedAt != null) {
-            val latest = loaded?.snapshot?.chartTailEnd ?: (loadedAt + HISTORY_CHART_MAX_PADDING)
-            if (timestamp <= latest) tail[timestamp] = HistorySample.from(item)
+        } else {
+            if (item.powerConnected in 0..1 && oppositePowerSinceMs == null) {
+                lastCommittedPowerConnected = item.powerConnected
+            }
+            if (item.elapsedRealtimeMs != null) {
+                if (loadedAt == null) return
+                val sample = HistorySample.from(item)
+                when {
+                    loaded?.snapshot?.needsRefreshFor(sample) == true -> invalidate()
+                    loaded == null || loaded.snapshot.canUseTail(sample) -> modernTail.add(sample)
+                }
+            } else if (loadedAt != null && timestamp < loadedAt) {
+                invalidate()
+            } else if (loadedAt != null) {
+                val latest = loaded?.snapshot?.chartTailEnd ?: (loadedAt + HISTORY_CHART_MAX_PADDING)
+                if (timestamp <= latest) tail[timestamp] = HistorySample.from(item)
+            }
         }
     }
 

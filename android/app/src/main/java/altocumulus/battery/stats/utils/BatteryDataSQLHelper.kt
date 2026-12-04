@@ -18,7 +18,7 @@ class BatteryDataSQLHelper(context: Context) :
 
     companion object {
         private const val DATABASE_VERSION = 5
-        private const val INDEX_SCHEMA_VERSION = 9
+        private const val INDEX_SCHEMA_VERSION = 10
         private const val ACTIVE_CHARGING_PAGE_SIZE = 256
         private const val BACKWARD_PAGE_SIZE = 512
         private const val INDEX_SCAN_CHUNK_SIZE = 4096
@@ -62,6 +62,7 @@ class BatteryDataSQLHelper(context: Context) :
         val schemaVersion: Int,
         val lastProcessedSampleId: Long,
         val openSessionStartSampleId: Long?,
+        val openSessionStartBoundary: SessionBoundary?,
         val openHealthStartSampleId: Long?,
         val hasLegacyRows: Boolean
     )
@@ -206,11 +207,18 @@ class BatteryDataSQLHelper(context: Context) :
                 schemaVersion INTEGER NOT NULL,
                 lastProcessedSampleId INTEGER NOT NULL,
                 openSessionStartSampleId INTEGER,
+                openSessionStartBoundary TEXT,
                 openHealthStartSampleId INTEGER,
                 hasLegacyRows INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
+        val metaColumns = dataBase.rawQuery("PRAGMA table_info($indexMetaTableName)", null).use { cursor ->
+            buildSet { while (cursor.moveToNext()) add(cursor.getString(cursor.getColumnIndexOrThrow("name"))) }
+        }
+        if ("openSessionStartBoundary" !in metaColumns) {
+            dataBase.execSQL("ALTER TABLE $indexMetaTableName ADD COLUMN openSessionStartBoundary TEXT")
+        }
     }
 
     private fun retentionSampleFloor(database: SQLiteDatabase): Long {
@@ -520,6 +528,9 @@ class BatteryDataSQLHelper(context: Context) :
             database.execSQL(
                 "CREATE INDEX IF NOT EXISTS BatteryDataCaptureElapsed ON $tableName(captureId, elapsedRealtimeMs, sampleId)"
             )
+            database.execSQL(
+                "CREATE INDEX IF NOT EXISTS BatteryDataBootElapsed ON $tableName(bootCount, elapsedRealtimeMs, sampleId)"
+            )
             val meta = readIndexMeta(database)
             val fullRebuild = meta == null || meta.schemaVersion != INDEX_SCHEMA_VERSION
             if (!fullRebuild) {
@@ -546,7 +557,12 @@ class BatteryDataSQLHelper(context: Context) :
             val sessionThreshold = openSessionStart ?: (lastProcessed + 1)
             val healthThreshold = openHealthStart ?: (lastProcessed + 1)
 
-            val sessionScanner = StreamingSessionScanner(collectSamples = false)
+            val sessionScanner = StreamingSessionScanner(
+                collectSamples = false,
+                initialOpenBoundary = if (!fullRebuild && openSessionStart != null) {
+                    meta.openSessionStartBoundary ?: SessionBoundary.GAP
+                } else null
+            )
             val healthScanner = StreamingHealthScanner()
             val sessionStmt = database.compileStatement(
                 """
@@ -668,6 +684,7 @@ class BatteryDataSQLHelper(context: Context) :
                         database = database,
                         lastProcessedSampleId = maxSeenSampleId,
                         openSessionStartSampleId = sessionScanner.openSessionStartSampleId,
+                        openSessionStartBoundary = sessionScanner.openSessionStartBoundary,
                         openHealthStartSampleId = healthScanner.openRunStartSampleId,
                         hasLegacyRows = hasLegacyRows
                     )
@@ -787,6 +804,7 @@ class BatteryDataSQLHelper(context: Context) :
             database = database,
             lastProcessedSampleId = maxSampleId,
             openSessionStartSampleId = sessionScanner.openSessionStartSampleId,
+            openSessionStartBoundary = sessionScanner.openSessionStartBoundary,
             openHealthStartSampleId = healthScanner.openRunStartSampleId,
             hasLegacyRows = hasLegacyRows
         )
@@ -847,6 +865,7 @@ class BatteryDataSQLHelper(context: Context) :
                 "schemaVersion",
                 "lastProcessedSampleId",
                 "openSessionStartSampleId",
+                "openSessionStartBoundary",
                 "openHealthStartSampleId",
                 "hasLegacyRows"
             ),
@@ -857,12 +876,16 @@ class BatteryDataSQLHelper(context: Context) :
             null
         ).use { cursor ->
             if (!cursor.moveToFirst()) return@use null
+            val rawBoundary = if (cursor.isNull(3)) null else cursor.getString(3)
             IndexMeta(
                 schemaVersion = cursor.getInt(0),
                 lastProcessedSampleId = cursor.getLong(1),
                 openSessionStartSampleId = if (cursor.isNull(2)) null else cursor.getLong(2),
-                openHealthStartSampleId = if (cursor.isNull(3)) null else cursor.getLong(3),
-                hasLegacyRows = cursor.getInt(4) != 0
+                openSessionStartBoundary = rawBoundary?.let { name ->
+                    SessionBoundary.entries.firstOrNull { it.name == name }
+                },
+                openHealthStartSampleId = if (cursor.isNull(4)) null else cursor.getLong(4),
+                hasLegacyRows = cursor.getInt(5) != 0
             )
         }
 
@@ -870,6 +893,7 @@ class BatteryDataSQLHelper(context: Context) :
         database: SQLiteDatabase,
         lastProcessedSampleId: Long,
         openSessionStartSampleId: Long?,
+        openSessionStartBoundary: SessionBoundary?,
         openHealthStartSampleId: Long?,
         hasLegacyRows: Boolean
     ) {
@@ -879,6 +903,8 @@ class BatteryDataSQLHelper(context: Context) :
             put("lastProcessedSampleId", lastProcessedSampleId)
             if (openSessionStartSampleId != null) put("openSessionStartSampleId", openSessionStartSampleId)
             else putNull("openSessionStartSampleId")
+            if (openSessionStartBoundary != null) put("openSessionStartBoundary", openSessionStartBoundary.name)
+            else putNull("openSessionStartBoundary")
             if (openHealthStartSampleId != null) put("openHealthStartSampleId", openHealthStartSampleId)
             else putNull("openHealthStartSampleId")
             put("hasLegacyRows", if (hasLegacyRows) 1 else 0)
@@ -1104,11 +1130,14 @@ class BatteryDataSQLHelper(context: Context) :
                 }
             }
             val lastSampleId = readIndexMeta(database)?.lastProcessedSampleId ?: 0L
+            val latestRow = readLatest(database)
             HistorySnapshot.fromIndex(
                 indexedSessions = indexedSessions,
                 now = now,
                 legacyNow = legacyNow,
                 lastSampleId = lastSampleId,
+                lastCaptureId = latestRow?.captureId,
+                lastPowerConnected = latestRow?.powerConnected?.takeIf { it in 0..1 },
                 loadSession = { indexed -> loadSessionForIndex(indexed, lastSampleId) },
                 loadSlice = { indexed, windowStart, windowEnd ->
                     readSessionSlice(indexed, windowStart, windowEnd, lastSampleId)
@@ -1132,9 +1161,11 @@ class BatteryDataSQLHelper(context: Context) :
     private fun loadSessionForIndex(indexed: IndexedHistorySession, maxSampleId: Long): Session? {
         val database = readableDatabase
         val usesUtcTime = indexed.summary.usesUtcTime
-        val rows = if (usesUtcTime) {
-            queryModernCapture(database, indexed.captureId, indexed.firstChartTime, indexed.endpointChartTime, maxSampleId)
-        } else {
+        val scanner = StreamingSessionScanner(
+            collectSamples = true,
+            initialOpenBoundary = indexed.summary.ref.start
+        )
+        if (!usesUtcTime) {
             database.query(
                 tableName,
                 columns,
@@ -1143,20 +1174,104 @@ class BatteryDataSQLHelper(context: Context) :
                 null,
                 null,
                 "timestamp ASC, sampleId ASC"
-            )
-        }
-        val scanner = StreamingSessionScanner(collectSamples = true)
-        rows.use { cursor ->
-            while (cursor.moveToNext()) {
-                val sample = cursor.toRecord().toHistorySample()
-                if (usesUtcTime &&
-                    (sample.chartTime == indexed.firstChartTime && sample.sampleId < indexed.firstSampleId ||
-                        sample.chartTime == indexed.endpointChartTime && sample.sampleId > indexed.endpointSampleId)
-                ) continue
-                val emitted = scanner.accept(sample) ?: continue
-                if (emitted.indexed.summary.ref == indexed.summary.ref) return emitted.session
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val sample = cursor.toRecord().toHistorySample()
+                    val emitted = scanner.accept(sample) ?: continue
+                    if (emitted.indexed.summary.ref == indexed.summary.ref) return emitted.session
+                }
+            }
+        } else {
+            val firstCaptureId = database.rawQuery(
+                "SELECT captureId FROM $tableName WHERE sampleId = ?",
+                arrayOf(indexed.firstSampleId.toString())
+            ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else indexed.captureId }
+            val lastCaptureId = indexed.captureId
+            val captureIds = if (firstCaptureId == lastCaptureId) {
+                listOf(lastCaptureId)
+            } else {
+                buildList {
+                    database.rawQuery(
+                        """
+                        SELECT captureId FROM $tableName
+                        WHERE elapsedRealtimeMs IS NOT NULL AND sampleId <= ?
+                        GROUP BY captureId
+                        HAVING MIN(sampleId) BETWEEN
+                            COALESCE((SELECT MIN(sampleId) FROM $tableName WHERE captureId = ? AND elapsedRealtimeMs IS NOT NULL AND sampleId <= ?), 0)
+                            AND COALESCE((SELECT MIN(sampleId) FROM $tableName WHERE captureId = ? AND elapsedRealtimeMs IS NOT NULL AND sampleId <= ?), ?)
+                        ORDER BY MIN(sampleId) ASC
+                        """.trimIndent(),
+                        arrayOf(
+                            maxSampleId.toString(),
+                            firstCaptureId.toString(), maxSampleId.toString(),
+                            lastCaptureId.toString(), maxSampleId.toString(), maxSampleId.toString()
+                        )
+                    ).use { cursor ->
+                        while (cursor.moveToNext()) add(cursor.getLong(0))
+                    }
+                }
+            }
+            if (captureIds.size <= 1) {
+                val targetCapture = captureIds.firstOrNull() ?: lastCaptureId
+                queryModernCapture(database, targetCapture, indexed.firstChartTime, indexed.endpointChartTime, maxSampleId).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val sample = cursor.toRecord().toHistorySample()
+                        if (sample.chartTime == indexed.firstChartTime && sample.sampleId < indexed.firstSampleId ||
+                            sample.chartTime == indexed.endpointChartTime && sample.sampleId > indexed.endpointSampleId
+                        ) continue
+                        val emitted = scanner.accept(sample) ?: continue
+                        if (emitted.indexed.summary.ref == indexed.summary.ref) return emitted.session
+                    }
+                }
+            } else {
+                val firstCapture = captureIds.first()
+                val lastCapture = captureIds.last()
+                for (captureId in captureIds) {
+                    val cursor = when (captureId) {
+                        firstCapture -> database.query(
+                            tableName,
+                            columns,
+                            "captureId = ? AND elapsedRealtimeMs >= ? AND sampleId <= ?",
+                            arrayOf(captureId.toString(), indexed.firstChartTime.toString(), maxSampleId.toString()),
+                            null,
+                            null,
+                            "elapsedRealtimeMs ASC, sampleId ASC"
+                        )
+                        lastCapture -> queryModernCapture(
+                            database,
+                            captureId,
+                            Long.MIN_VALUE,
+                            indexed.endpointChartTime,
+                            maxSampleId
+                        )
+                        else -> database.query(
+                            tableName,
+                            columns,
+                            "captureId = ? AND elapsedRealtimeMs IS NOT NULL AND sampleId <= ?",
+                            arrayOf(captureId.toString(), maxSampleId.toString()),
+                            null,
+                            null,
+                            "elapsedRealtimeMs ASC, sampleId ASC"
+                        )
+                    }
+                    cursor.use { c ->
+                        while (c.moveToNext()) {
+                            val sample = c.toRecord().toHistorySample()
+                            if (captureId == firstCapture &&
+                                sample.chartTime == indexed.firstChartTime && sample.sampleId < indexed.firstSampleId
+                            ) continue
+                            if (captureId == lastCapture &&
+                                sample.chartTime == indexed.endpointChartTime && sample.sampleId > indexed.endpointSampleId
+                            ) continue
+                            val emitted = scanner.accept(sample) ?: continue
+                            if (emitted.indexed.summary.ref == indexed.summary.ref) return emitted.session
+                        }
+                    }
+                }
             }
         }
+        val finalized = scanner.finishBoundary(indexed.summary.ref.end)
+        if (finalized?.indexed?.summary?.ref == indexed.summary.ref) return finalized.session
         return null
     }
 
@@ -1182,9 +1297,9 @@ class BatteryDataSQLHelper(context: Context) :
         windowEnd: Long,
         maxSampleId: Long = Long.MAX_VALUE
     ): List<HistorySample> {
-        if (windowStart > windowEnd) return emptyList()
         val database = readableDatabase
         if (!indexed.summary.usesUtcTime) {
+            if (windowStart > windowEnd) return emptyList()
             return database.query(
                 tableName,
                 columns,
@@ -1193,6 +1308,52 @@ class BatteryDataSQLHelper(context: Context) :
                 null,
                 null,
                 "timestamp ASC, sampleId ASC"
+            ).use { cursor ->
+                buildList { while (cursor.moveToNext()) add(cursor.toRecord().toHistorySample()) }
+            }
+        }
+
+        val distinctBoots = buildList {
+            database.rawQuery(
+                "SELECT DISTINCT bootCount FROM $tableName WHERE sampleId IN (?, ?) AND bootCount IS NOT NULL",
+                arrayOf(indexed.firstSampleId.toString(), indexed.endpointSampleId.toString())
+            ).use { cursor ->
+                while (cursor.moveToNext()) add(cursor.getInt(0))
+            }
+        }
+        val padding = indexed.chartPadding + 60L
+        val fromTs = indexed.minTimestamp - padding
+        val toTs = indexed.summary.ref.lastTimestamp + padding
+        val hasNullBootInWindow = distinctBoots.size == 1 && database.rawQuery(
+            "SELECT 1 FROM $tableName WHERE elapsedRealtimeMs IS NOT NULL AND bootCount IS NULL AND timestamp BETWEEN ? AND ? AND sampleId <= ? LIMIT 1",
+            arrayOf(fromTs.toString(), toTs.toString(), maxSampleId.toString())
+        ).use { it.moveToFirst() }
+
+        if (windowStart > windowEnd || distinctBoots.size > 1 || hasNullBootInWindow) {
+            return database.query(
+                tableName,
+                columns,
+                "elapsedRealtimeMs IS NOT NULL AND timestamp BETWEEN ? AND ? AND sampleId <= ?",
+                arrayOf(fromTs.toString(), toTs.toString(), maxSampleId.toString()),
+                null,
+                null,
+                "sampleId ASC"
+            ).use { cursor ->
+                buildList { while (cursor.moveToNext()) add(cursor.toRecord().toHistorySample()) }
+            }
+        }
+
+        val endpointBoot = distinctBoots.singleOrNull()
+
+        if (endpointBoot != null) {
+            return database.query(
+                tableName,
+                columns,
+                "bootCount = ? AND elapsedRealtimeMs BETWEEN ? AND ? AND sampleId <= ?",
+                arrayOf(endpointBoot.toString(), windowStart.toString(), windowEnd.toString(), maxSampleId.toString()),
+                null,
+                null,
+                "elapsedRealtimeMs ASC, sampleId ASC"
             ).use { cursor ->
                 buildList { while (cursor.moveToNext()) add(cursor.toRecord().toHistorySample()) }
             }

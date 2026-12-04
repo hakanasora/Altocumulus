@@ -39,11 +39,25 @@ object BatteryStatsProvider {
                     .newInstance(context)
             val capacity = Class.forName(powerProfileClassName).getMethod("getBatteryCapacity")
                 .invoke(mPowerProfile)
-            return (capacity as Double).toInt()
+            val reflected = (capacity as? Number)?.toInt() ?: 0
+            if (reflected in 500..25000) return reflected
         } catch (e: Exception) {
             e.printStackTrace()
         }
-        return 0
+        return estimateCapacityFromChargeCounter(context)
+    }
+
+    private fun estimateCapacityFromChargeCounter(context: Context): Int {
+        return try {
+            val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+            val chargeCounterUah = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
+            val level = getBatteryChangedIntent(context)?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            if (chargeCounterUah <= 0 || level !in 5..100) return 0
+            val estimatedMah = (chargeCounterUah / 1000.0 * 100.0 / level).toInt()
+            estimatedMah.takeIf { it in 500..25000 } ?: 0
+        } catch (_: Exception) {
+            0
+        }
     }
 
     internal fun readBattery(context: Context): BatteryReading {

@@ -292,4 +292,43 @@ class HistoryChartTest {
         assertEquals(0L, burstVisual.selectedSegments.single().samples.first().timestamp)
         assertEquals(2_000_000L, burstVisual.selectedSegments.single().samples.last().timestamp)
     }
+
+    @Test fun standbyDozeGapsRemainConnectedWhileAppGapsStillBreak() {
+        val standbySamples = listOf(
+            HistorySample.from(row(0L, percentage = 90, capture = 1).copy(packageName = "standby", bootCount = 10, sampleId = 1, elapsedRealtimeMs = 1_000)),
+            HistorySample.from(row(900L, percentage = 89, capture = 1).copy(packageName = "standby", bootCount = 10, sampleId = 2, elapsedRealtimeMs = 901_000)),
+            HistorySample.from(row(1800L, percentage = 88, capture = 2).copy(packageName = "standby", bootCount = 10, sampleId = 3, elapsedRealtimeMs = 1_801_000))
+        )
+        assertEquals(1, chartRuns(standbySamples, splitNetwork = true).size)
+
+        val multiHourOutage = standbySamples + HistorySample.from(
+            row(7200L, percentage = 80, capture = 2).copy(packageName = "standby", bootCount = 10, sampleId = 4, elapsedRealtimeMs = 7_201_000)
+        )
+        assertEquals(2, chartRuns(multiHourOutage, splitNetwork = true).size)
+    }
+
+    @Test fun crossRebootSessionPlotsMonotonicallyWithoutFoldingBackward() {
+        val rows = listOf(
+            row(1000L, connected = 0, event = 2, percentage = 90, capture = 1).copy(bootCount = 10, sampleId = 1, elapsedRealtimeMs = 80_000_000),
+            row(1600L, connected = 0, percentage = 89, capture = 1).copy(packageName = "standby", bootCount = 10, sampleId = 2, elapsedRealtimeMs = 80_600_000),
+            row(2000L, connected = 0, percentage = 88, capture = 2).copy(bootCount = 11, sampleId = 3, elapsedRealtimeMs = 5_000),
+            row(2600L, connected = 1, event = 1, percentage = 86, capture = 2).copy(bootCount = 11, sampleId = 4, elapsedRealtimeMs = 605_000)
+        )
+        val snapshot = HistorySnapshot.build(rows, now = 3000L)
+        val chart = snapshot.chart(snapshot.sessions.single())
+        assertTrue(chart.start < chart.end)
+        val allX = chart.selectedRuns.flatten().map { it.chartTime }
+        assertTrue(allX.zipWithNext().all { (a, b) -> b >= a })
+        assertEquals(1000L, chart.wallTimeAt(chart.start))
+        assertEquals(2600L, chart.wallTimeAt(chart.end))
+
+        // Cross-reboot chart with live tail keeps normalized monotonic order and valid layout.
+        val tail = listOf(
+            HistorySample.from(row(2800L, connected = 1, percentage = 87, capture = 2).copy(bootCount = 11, sampleId = 5, elapsedRealtimeMs = 805_000))
+        )
+        val tailedChart = snapshot.chart(snapshot.sessions.single(), tail = tail)
+        assertTrue(tailedChart.start < tailedChart.end)
+        assertTrue(tailedChart.contextRuns.flatten().map { it.chartTime }.zipWithNext().all { (a, b) -> b >= a })
+        assertTrue(tailedChart.layout(300f).selectedSegments.isNotEmpty())
+    }
 }

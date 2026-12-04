@@ -302,7 +302,7 @@ internal fun chartRuns(rows: List<HistorySample>, splitNetwork: Boolean = true):
     for (row in rows) {
         if (row.powerConnected !in 0..1 || row.percentage !in 0..100) { previous = null; continue }
         val last = previous
-        if (last == null || row.captureId != last.captureId || row.millisSince(last) > HISTORY_GAP_SECONDS * 1000) {
+        if (last == null || !last.isInContinuousChartRunWith(row)) {
             runs.add(mutableListOf(row))
         } else if (splitNetwork && HistoryNetwork.fromCode(row.networkType) != HistoryNetwork.fromCode(last.networkType)) {
             runs.last().add(row)

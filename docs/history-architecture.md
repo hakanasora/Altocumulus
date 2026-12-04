@@ -1,8 +1,8 @@
 # Completed power-session history
 
-`HistorySnapshot.build` copies immutable samples from the retained 30-day window, and `BatteryHistoryLoader` loads the same 30-day window through `readHistoryIndexedSnapshot`. A session starts at an actual power-connected or power-disconnected broadcast. The next opposite broadcast completes that session. Only completed sessions appear in history. Battery FULL and NOT_CHARGING do not create physical power boundaries.
+`HistorySnapshot.build` copies immutable samples from the retained 30-day window, and `BatteryHistoryLoader` loads the same 30-day window through `readHistoryIndexedSnapshot`. A session starts at an actual power-connected or power-disconnected broadcast (or immediately at a `GAP` boundary after an unobserved restart flip) and stays continuous across `BackgroundService` process restarts (`captureId` changes) and device reboots while the physical power state remains unchanged. Battery FULL and NOT_CHARGING do not create physical power boundaries.
 
-A snapshot without an event cannot prove a start or an end. Unknown physical power, an unobserved power reversal, or a changed capture ID invalidates the candidate. A sampling gap alone does not complete a session. Within one capture, a later actual opposite event can complete a session across a gap, while chart paths and observed statistics exclude the missing interval.
+A snapshot without a prior open session or confirmed boundary cannot invent a start time on initial launch or after 30-day retention. Unknown physical power (`powerConnected = -1`) invalidates any open candidate, while an unobserved recharge/discharge cycle or power flip across a dead capture closes any open session at `SessionBoundary.GAP` (requiring at least two observed samples). Within a continuous run, sampling gaps over 120 seconds split active high-frequency energy integration (`measureCharging`, `StreamingHealthScanner`, screen-on power), whereas observed `standby` Doze intervals up to 60 minutes (`STANDBY_GAP_SECONDS`) remain connected on discharge curves and count toward screen-off duration/drain.
 
 ## Collection and storage
 

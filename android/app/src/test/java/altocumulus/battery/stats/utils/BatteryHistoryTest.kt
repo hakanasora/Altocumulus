@@ -84,15 +84,52 @@ class BatteryHistoryTest {
         assertEquals(5L, session.endpoint.sampleId)
     }
 
-    @Test fun ambiguousReversalAndNewCaptureStillCannotFabricateSessions() {
+    @Test fun reversalAndCaptureChangesKeepObservedSessionsHonest() {
         val open = row(100, 1, 1).recorded(1, 1000)
         val established = row(103, 1).recorded(2, 4000)
         val reversal = row(110, 0).recorded(3, 11000)
-        val close = row(160, 0, 2).recorded(5, 61000)
-        assertTrue(snapshot(open, established, reversal, close).sessions.isEmpty())
         val resumed = row(112, 1).recorded(4, 13000)
-        assertTrue(snapshot(open, established, reversal, resumed, close).sessions.isEmpty())
-        assertTrue(snapshot(open, established, close.copy(captureId = 2)).sessions.isEmpty())
+        val close = row(160, 0, 2).recorded(5, 61000)
+
+        // Sticky reversal that settles within 5s does not destroy the ongoing charging session.
+        val jittered = snapshot(open, established, reversal, resumed, close).sessions.single()
+        assertEquals(listOf(1L, 2L, 4L), jittered.samples.map { it.sampleId })
+        assertEquals(5L, jittered.endpoint.sampleId)
+
+        // Persistent opposite power across >5s closes at the first opposite sample (missed broadcast).
+        val disc2 = row(120, 0).recorded(6, 21000)
+        val nextPlug = row(200, 1, 1).recorded(7, 101000)
+        val missedBroadcast = snapshot(open, established, reversal, disc2, nextPlug).sessions
+        assertEquals(listOf(SessionKind.CHARGING, SessionKind.DISCHARGING), missedBroadcast.map { it.ref.kind })
+        assertEquals(3L, missedBroadcast[0].endpoint.sampleId)
+        assertEquals(SessionBoundary.STATE_CHANGE, missedBroadcast[0].ref.end)
+        assertEquals(listOf(3L, 6L), missedBroadcast[1].samples.map { it.sampleId })
+        assertEquals(7L, missedBroadcast[1].endpoint.sampleId)
+        // Verify single-session indexed loader (with initialOpenBoundary + finishBoundary) resolves BOTH missed-broadcast S1 & S2.
+        for (target in missedBroadcast) {
+            val loader = StreamingSessionScanner(collectSamples = true, initialOpenBoundary = target.ref.start)
+            val slice = listOf(open, established, reversal, disc2, nextPlug).filter {
+                it.sampleId in target.samples.first().sampleId..target.endpoint.sampleId
+            }
+            var resolved: Session? = null
+            for (item in slice) {
+                val emitted = loader.accept(HistorySample.from(item))
+                if (emitted?.indexed?.summary?.ref == target.ref) {
+                    resolved = emitted.session
+                    break
+                }
+            }
+            if (resolved == null) {
+                resolved = loader.finishBoundary(target.ref.end)?.takeIf { it.indexed.summary.ref == target.ref }?.session
+            }
+            assertEquals(target, resolved)
+        }
+
+        // Immediate capture jump onto an opposite event closes observed prefix at GAP without inventing gap end.
+        val gapEnded = snapshot(open, established, close.copy(captureId = 2)).sessions.single()
+        assertEquals(103L, gapEnded.ref.lastTimestamp)
+        assertEquals(SessionBoundary.GAP, gapEnded.ref.end)
+
         val observedEdge = snapshot(open, established, close.copy(batteryPercentage = -1)).sessions.single()
         assertEquals(-1, observedEdge.summary.lastPercentage)
     }
@@ -213,11 +250,74 @@ class BatteryHistoryTest {
     @Test fun unobservedStateChangeCannotFinishCandidate() {
         assertTrue(snapshot(row(100, event = 2), row(102, 1), row(104, 1, 1)).sessions.isEmpty())
     }
-    @Test fun restartEvenOnSamePowerInvalidatesCandidate() {
-        assertTrue(snapshot(row(100, event = 2), row(102, capture = 2), row(104, 1, 1, capture = 2)).sessions.isEmpty())
+    @Test fun samePowerAcrossRestartPreservesPhysicalSession() {
+        val data = snapshot(
+            row(100, event = 2, percentage = 100, capture = 1).copy(bootCount = 103).recorded(1, 1_000),
+            row(102, percentage = 99, capture = 1).copy(bootCount = 103).recorded(2, 3_000),
+            row(200, percentage = 85, capture = 2).copy(bootCount = 103).recorded(3, 101_000),
+            row(300, 1, 1, percentage = 67, capture = 2).copy(bootCount = 103).recorded(4, 201_000)
+        )
+        val session = data.sessions.single()
+        assertEquals(SessionKind.DISCHARGING, session.ref.kind)
+        assertEquals(100, session.summary.firstPercentage)
+        assertEquals(67, session.summary.lastPercentage)
+        assertEquals(200L, session.duration)
     }
-    @Test fun restartOnOppositePowerDoesNotFabricateCompletion() {
-        assertTrue(snapshot(row(100, event = 2), row(102, 1, capture = 2), row(104, 0, 2, capture = 2)).sessions.isEmpty())
+    @Test fun restartOnOppositePowerClosesObservedSessionAtGapAndStartsNext() {
+        val data = snapshot(
+            row(100, event = 2, capture = 1).recorded(1, 1_000),
+            row(102, capture = 1).recorded(2, 3_000),
+            row(150, 1, capture = 2).recorded(3, 51_000),
+            row(200, 0, 2, capture = 2).recorded(4, 101_000)
+        )
+        assertEquals(2, data.sessions.size)
+        assertEquals(SessionBoundary.GAP, data.sessions[0].ref.end)
+        assertEquals(SessionBoundary.GAP, data.sessions[1].ref.start)
+        assertEquals(SessionBoundary.STATE_CHANGE, data.sessions[1].ref.end)
+    }
+    @Test fun multipleLowMemoryRestartsPreserveCompleteDischargeSession() {
+        val rows = listOf(
+            row(1000, connected = 0, event = 2, percentage = 85, capture = 10).copy(bootCount = 103).recorded(1, 100_000),
+            row(1002, connected = 0, percentage = 85, capture = 10).copy(bootCount = 103).recorded(2, 102_000),
+            row(1800, connected = 0, percentage = 79, capture = 11).copy(bootCount = 103).recorded(3, 900_000),
+            row(1810, connected = 0, percentage = 78, capture = 12).copy(bootCount = 103).recorded(4, 910_000),
+            row(3900, connected = 0, percentage = 69, capture = 13).copy(bootCount = 103).recorded(5, 3_000_000),
+            row(4000, connected = 0, percentage = 68, capture = 14).copy(bootCount = 103).recorded(6, 3_100_000),
+            row(7180, connected = 1, event = 1, percentage = 60, capture = 14).copy(bootCount = 103).recorded(7, 6_280_000)
+        )
+        val data = HistorySnapshot.build(rows, now = 7200)
+        val session = data.sessions.single()
+        assertEquals(SessionKind.DISCHARGING, session.ref.kind)
+        assertEquals(6180L, session.duration)
+        assertEquals(85, session.summary.firstPercentage)
+        assertEquals(60, session.summary.lastPercentage)
+    }
+    @Test fun offlineChargeWhileServiceDeadSplitsViaGap() {
+        val rows = listOf(
+            row(100, connected = 0, event = 2, percentage = 80, capture = 1).recorded(1, 1_000),
+            row(1000, connected = 0, percentage = 75, capture = 1).recorded(2, 901_000),
+            row(2500, connected = 0, percentage = 90, capture = 2).recorded(3, 2_401_000),
+            row(5000, connected = 1, event = 1, percentage = 60, capture = 2).recorded(4, 4_901_000)
+        )
+        val data = HistorySnapshot.build(rows, now = 6000)
+        assertEquals(2, data.sessions.size)
+        assertEquals(80 to 75, data.sessions[0].summary.firstPercentage to data.sessions[0].summary.lastPercentage)
+        assertEquals(SessionBoundary.GAP, data.sessions[0].ref.end)
+        assertEquals(90 to 60, data.sessions[1].summary.firstPercentage to data.sessions[1].summary.lastPercentage)
+        assertEquals(SessionBoundary.GAP, data.sessions[1].ref.start)
+        assertEquals(SessionBoundary.STATE_CHANGE, data.sessions[1].ref.end)
+    }
+    @Test fun isolatedInvalidPercentageDoesNotClearOpenSession() {
+        val rows = listOf(
+            row(100, connected = 0, event = 2, percentage = 80, capture = 1).recorded(1, 1_000),
+            row(102, connected = 0, percentage = 79, capture = 1).recorded(2, 3_000),
+            row(104, connected = 0, percentage = -1, capture = 1).recorded(3, 5_000),
+            row(106, connected = 0, percentage = 78, capture = 1).recorded(4, 7_000),
+            row(108, connected = 1, event = 1, percentage = 78, capture = 1).recorded(5, 9_000)
+        )
+        val session = HistorySnapshot.build(rows, now = 200).sessions.single()
+        assertEquals(listOf(1L, 2L, 4L), session.samples.map { it.sampleId })
+        assertEquals(8L, session.duration)
     }
     @Test fun eventAfterRestartCanStartNewCompleteSession() {
         val data = snapshot(row(100, event = 2), row(102, 1, 1, capture = 2), row(104, 0, 2, capture = 2))
@@ -716,7 +816,10 @@ class BatteryHistoryTest {
                 prefixScanner.accept(HistorySample.from(rows[i]))?.let(combined::add)
             }
             val resumeId = prefixScanner.openSessionStartSampleId ?: (rows[split - 1].sampleId + 1L)
-            val resumeScanner = StreamingSessionScanner(collectSamples = true)
+            val resumeScanner = StreamingSessionScanner(
+                collectSamples = true,
+                initialOpenBoundary = prefixScanner.openSessionStartBoundary
+            )
             for (item in rows) {
                 if (item.sampleId >= resumeId) {
                     resumeScanner.accept(HistorySample.from(item))?.let(combined::add)
@@ -747,16 +850,32 @@ class BatteryHistoryTest {
         val healthScanner = StreamingHealthScanner()
         val healthSegments = rows.mapNotNull { healthScanner.accept(it) } + listOfNotNull(healthScanner.finish())
 
+        val s = StreamingSessionScanner(collectSamples = true)
+        val fullFromScanner = rows.mapNotNull { s.accept(HistorySample.from(it)) }
+        assertEquals(inMemory.sessions.size, fullFromScanner.size)
         val indexed = HistorySnapshot.fromIndex(
             indexedSessions = indexedSessions,
             now = now,
             lastSampleId = rows.maxOf { it.sampleId },
             loadSession = { target ->
-                val s = StreamingSessionScanner(collectSamples = true)
-                rows.asSequence()
-                    .filter { it.captureId == target.captureId && it.sampleId in target.firstSampleId..target.endpointSampleId }
-                    .mapNotNull { s.accept(HistorySample.from(it))?.session }
-                    .firstOrNull { it.ref == target.summary.ref }
+                val loader = StreamingSessionScanner(
+                    collectSamples = true,
+                    initialOpenBoundary = target.summary.ref.start
+                )
+                val targetRows = rows.filter { it.sampleId in target.firstSampleId..target.endpointSampleId }
+                var found: Session? = null
+                for (item in targetRows) {
+                    val emitted = loader.accept(HistorySample.from(item))
+                    if (emitted?.indexed?.summary?.ref == target.summary.ref) {
+                        found = emitted.session
+                        break
+                    }
+                }
+                if (found == null) {
+                    found = loader.finishBoundary(target.summary.ref.end)
+                        ?.takeIf { it.indexed.summary.ref == target.summary.ref }?.session
+                }
+                found
             },
             loadSlice = { target, start, end ->
                 rows.filter {
@@ -801,5 +920,58 @@ class BatteryHistoryTest {
                 )
             }
         }
+    }
+
+    @Test fun indexedGapAndMultiCaptureSessionsMatchInMemoryAndPreserveTombstones() {
+        val rows = listOf(
+            row(100, connected = 0, event = 2, percentage = 95, capture = 1).copy(bootCount = 50).recorded(1, 10_000),
+            row(102, connected = 0, percentage = 94, capture = 1).copy(bootCount = 50).recorded(2, 12_000),
+            row(400, connected = 0, percentage = 90, capture = 2).copy(bootCount = 50).recorded(3, 310_000),
+            row(700, connected = 1, percentage = 85, capture = 3, pluggedType = 1).copy(bootCount = 50).recorded(4, 610_000),
+            row(1000, connected = 1, percentage = 92, capture = 3, pluggedType = 1).copy(bootCount = 50).recorded(5, 910_000),
+            row(1200, connected = 0, event = 2, percentage = 96, capture = 3).copy(bootCount = 50).recorded(6, 1_110_000)
+        )
+        val now = 1300L
+        val inMemory = HistorySnapshot.build(rows, now)
+        assertEquals(2, inMemory.sessions.size)
+
+        val scanner = StreamingSessionScanner(collectSamples = false)
+        val indexedSessions = rows.mapNotNull { scanner.accept(HistorySample.from(it))?.indexed }
+        val indexed = HistorySnapshot.fromIndex(
+            indexedSessions = indexedSessions,
+            now = now,
+            lastSampleId = rows.maxOf { it.sampleId },
+            loadSession = { target ->
+                val loader = StreamingSessionScanner(
+                    collectSamples = true,
+                    initialOpenBoundary = target.summary.ref.start
+                )
+                var found: Session? = null
+                for (item in rows.filter { it.sampleId in target.firstSampleId..target.endpointSampleId }) {
+                    val emitted = loader.accept(HistorySample.from(item))
+                    if (emitted?.indexed?.summary?.ref == target.summary.ref) {
+                        found = emitted.session
+                        break
+                    }
+                }
+                if (found == null) {
+                    found = loader.finishBoundary(target.summary.ref.end)
+                        ?.takeIf { it.indexed.summary.ref == target.summary.ref }?.session
+                }
+                found
+            },
+            loadSlice = { _, start, end ->
+                rows.filter { it.elapsedRealtimeMs != null && it.elapsedRealtimeMs in start..end }.map(HistorySample::from)
+            }
+        )
+
+        assertEquals(inMemory.summaries, indexed.summaries)
+        for (expectedSession in inMemory.sessions) {
+            val resolved = checkNotNull(indexed.resolve(expectedSession.ref))
+            assertEquals(expectedSession, resolved)
+            assertEquals(inMemory.chart(expectedSession).selectedRuns, indexed.chart(resolved).selectedRuns)
+        }
+        val firstKey = indexed.summaries.first().deletionKey
+        assertEquals(1, HistorySnapshot.build(rows, now, deletedSessions = setOf(firstKey)).sessions.size)
     }
 }
